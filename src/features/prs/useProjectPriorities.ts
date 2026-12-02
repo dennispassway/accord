@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   loadPriorityFirst,
   loadProjectPriorities,
@@ -14,19 +14,28 @@ export function useProjectPriorities() {
   const [priorityFirst, setPriorityFirst] =
     useState<boolean>(loadPriorityFirst);
 
+  useEffect(() => {
+    try {
+      saveProjectPriorities(priorities);
+    } catch {
+      // Bij volle storage blijft de keuze voor deze sessie bruikbaar.
+    }
+  }, [priorities]);
+
+  useEffect(() => {
+    try {
+      savePriorityFirst(priorityFirst);
+    } catch {
+      // Een opslagfout mag de cockpit niet laten crashen.
+    }
+  }, [priorityFirst]);
+
   const cycle = useCallback((repoId: string) => {
-    setPriorities((prev) => {
-      const next = cyclePriority(prev, repoId);
-      saveProjectPriorities(next);
-      return next;
-    });
+    setPriorities((prev) => cyclePriority(prev, repoId));
   }, []);
 
   const togglePriorityFirst = useCallback(() => {
-    setPriorityFirst((on) => {
-      savePriorityFirst(!on);
-      return !on;
-    });
+    setPriorityFirst((on) => !on);
   }, []);
 
   return {
