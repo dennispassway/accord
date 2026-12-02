@@ -1,0 +1,18 @@
+/* Niveau als drie balkjes (PriorityBars). Kleur via currentColor van de drager. */
+.priority-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 11px;
+}
+
+.priority-bar {
+  width: 3px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.28;
+}
+
+.priority-bar.on {
+  opacity: 1;
+}

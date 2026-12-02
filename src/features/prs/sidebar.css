@@ -62,7 +62,7 @@
   position: relative;
 }
 
-.sidebar-star {
+.sidebar-priority {
   position: absolute;
   top: 0;
   right: 2px;
@@ -70,20 +70,18 @@
   width: 22px;
   padding: 0;
   border: none;
+  border-radius: 6px;
   background: transparent;
-  font-size: 12px;
-  line-height: 1;
+  display: grid;
+  place-items: center;
   color: var(--text-3);
-  opacity: 0;
 }
 
-.sidebar-star.on,
-.sidebar-star:focus-visible,
-.sidebar-row:hover .sidebar-star {
-  opacity: 1;
+.sidebar-priority:hover {
+  background: var(--fill-2);
 }
 
-.sidebar-star.on {
+.sidebar-priority.priority-hoog {
   color: var(--accent);
 }
 

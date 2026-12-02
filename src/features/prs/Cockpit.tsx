@@ -54,6 +54,7 @@ import { PrContextMenu } from "./PrContextMenu";
 import { type InspectorSection, PrInspector } from "./PrInspector";
 import { keyOfPr, PrList } from "./PrList";
 import { PANEL_BOUNDS } from "./panelLayout";
+import { priorityOf } from "./projectPriority";
 import { ResizeHandle } from "./ResizeHandle";
 import { prStatus } from "./rank";
 import { refreshIntervalMs } from "./refreshPolicy";
@@ -75,6 +76,7 @@ import { Toast, useToast } from "./Toast";
 import { Toolbar } from "./Toolbar";
 import { usePanelWidths } from "./usePanelWidths";
 import { usePersonFilter } from "./usePersonFilter";
+import { useProjectPriorities } from "./useProjectPriorities";
 import { usePrSelection } from "./usePrSelection";
 import { shouldRefreshOnVisible, usePrs } from "./usePrs";
 import { useTraySync } from "./useTraySync";
@@ -263,6 +265,8 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
   );
   const [search, setSearch] = useState("");
   const [sortMode, setSortModeState] = useState<SortMode>(loadSortMode);
+  const { priorities, cyclePriority, priorityFirst, setPriorityFirst } =
+    useProjectPriorities();
   const setSelectedRepoId = useCallback(
     (
       next: (RepoId | "all") | ((current: RepoId | "all") => RepoId | "all"),
@@ -397,8 +401,11 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
         (stackInfoByKeyForSort.get(keyOfPr(pr))?.blockedByPrNumbers.length ??
           0) > 0,
       riskOf: risk.gateOf,
+      priorityOf: priorityFirst
+        ? (repoId) => priorityOf(priorities, repoId)
+        : undefined,
     };
-  }, [prs, runningPrKeys, risk.gateOf]);
+  }, [prs, runningPrKeys, risk.gateOf, priorityFirst, priorities]);
   const sectionKeyOf = useCallback(
     (pr: PullRequest) =>
       prStatus(pr, {
@@ -1141,6 +1148,8 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
           onSelect={setSelectedRepoId}
           login={meLogin}
           clis={clis}
+          priorities={priorities}
+          onCyclePriority={cyclePriority}
         />
         <ResizeHandle
           label="Breedte van de zijbalk"
@@ -1170,6 +1179,8 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
             sortMode={sortMode}
             sortOpen={toolbarMenu === "sort"}
             onSelectSort={setSortMode}
+            priorityFirst={priorityFirst}
+            onTogglePriorityFirst={() => setPriorityFirst(!priorityFirst)}
             onCloseSort={() => setToolbarMenu(null)}
             personFilter={personFilter}
             people={people}

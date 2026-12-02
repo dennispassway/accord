@@ -17,15 +17,23 @@ interface SortMenuProps {
   activeMode: SortMode;
   onSelect: (mode: SortMode) => void;
   onClose: () => void;
+  priorityFirst: boolean;
+  onTogglePriorityFirst: () => void;
 }
 
 /**
  * Popover van 224px bij de sorteerknop: vinkje bij de actieve modus,
- * ⌘1-⌘6 als hint. Sluit op Escape of een klik buiten het menu (een
+ * ⌘1-⌘5 als hint, en onderaan de toggle "Prioriteit gaat voor". Sluit op Escape of een klik buiten het menu (een
  * fixed overlay onder het menu, zoals het design-script, voorkomt dat een
  * klik op de sorteerknop zelf het menu meteen weer heropent).
  */
-export function SortMenu({ activeMode, onSelect, onClose }: SortMenuProps) {
+export function SortMenu({
+  activeMode,
+  onSelect,
+  onClose,
+  priorityFirst,
+  onTogglePriorityFirst,
+}: SortMenuProps) {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") onClose();
@@ -38,7 +46,8 @@ export function SortMenu({ activeMode, onSelect, onClose }: SortMenuProps) {
     (option) => option.mode === activeMode,
   );
   const { setItemRef, handleKeyDown, tabIndexFor } = useRovingMenu(
-    SORT_OPTIONS.length,
+    // +1: de toggle onder de scheidingslijn doet mee in de roving focus.
+    SORT_OPTIONS.length + 1,
     Math.max(activeIndex, 0),
   );
 
@@ -71,6 +80,27 @@ export function SortMenu({ activeMode, onSelect, onClose }: SortMenuProps) {
             <span className="sort-menu-kbd mono">{option.kbd}</span>
           </button>
         ))}
+        <div className="sort-menu-separator" />
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={priorityFirst}
+          ref={setItemRef(SORT_OPTIONS.length)}
+          tabIndex={tabIndexFor(SORT_OPTIONS.length)}
+          className="sort-menu-item sort-menu-toggle"
+          // Het menu blijft open: je ziet de lijst erachter meteen omschuiven.
+          onClick={onTogglePriorityFirst}
+        >
+          <span className="sort-menu-checkbox" aria-hidden="true">
+            {priorityFirst && <CheckIcon size={10} />}
+          </span>
+          <span className="sort-menu-label">
+            Prioriteit gaat voor
+            <span className="sort-menu-hint">
+              Binnen elke groep eerst de projecten met hoge prioriteit
+            </span>
+          </span>
+        </button>
       </div>
     </>
   );

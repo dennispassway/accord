@@ -1,10 +1,17 @@
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 import appIconUrl from "../../../src-tauri/icons/icon.svg?no-inline";
 import type { RepoId } from "../../lib/github/domain";
 import type { RepoGroup } from "../../lib/github/organize";
 import { repoDotBg } from "./Avatar";
-import { loadFavorites, saveFavorites } from "./cockpitPrefs";
 import { GithubIcon, InboxIcon } from "./icons";
+import { PriorityBars } from "./PriorityBars";
+import {
+  PRIORITY,
+  PRIORITY_LEVELS,
+  type ProjectPriorities,
+  priorityOf,
+} from "./projectPriority";
+import "./priority.css";
 import "./sidebar.css";
 
 interface SidebarProps {
@@ -14,6 +21,8 @@ interface SidebarProps {
   onSelect: (repoId: RepoId | "all") => void;
   login: string;
   clis?: { claude: boolean; codex: boolean };
+  priorities: ProjectPriorities;
+  onCyclePriority: (repoId: RepoId) => void;
 }
 
 /** owner/name -> name (de owner blijft alleen zichtbaar in de tooltip). */
@@ -29,27 +38,37 @@ export function Sidebar({
   onSelect,
   login,
   clis,
+  priorities,
+  onCyclePriority,
 }: SidebarProps) {
-  const [favorites, setFavorites] = useState<string[]>(loadFavorites);
+  /** Eén sectie per niveau; volgorde binnen een sectie blijft die van
+   * groupByRepo, en een lege sectie vervalt. */
+  const sections = PRIORITY_LEVELS.map((level) => ({
+    level,
+    groups: groups.filter(
+      (group) => priorityOf(priorities, group.repoId) === level,
+    ),
+  })).filter((section) => section.groups.length > 0);
 
-  function toggleFavorite(repoId: RepoId) {
-    const next = favorites.includes(repoId)
-      ? favorites.filter((id) => id !== repoId)
-      : [...favorites, repoId];
-    setFavorites(next);
-    saveFavorites(next);
-  }
-
-  /** Volgorde binnen elke sectie blijft die van groupByRepo. */
-  const favoriteGroups = groups.filter((group) =>
-    favorites.includes(group.repoId),
-  );
-  const otherGroups = groups.filter(
-    (group) => !favorites.includes(group.repoId),
-  );
+  // De rij verhuist bij een niveauwissel naar een andere sectie en wordt dan
+  // opnieuw gemount: zonder dit valt de toetsenbordfocus terug op body. Draait
+  // na elke render, maar doet alleen iets direct na een klik op de knop.
+  const navRef = useRef<HTMLElement>(null);
+  const refocusRepoId = useRef<RepoId | null>(null);
+  useEffect(() => {
+    const repoId = refocusRepoId.current;
+    if (repoId === null) return;
+    refocusRepoId.current = null;
+    navRef.current
+      ?.querySelector<HTMLButtonElement>(
+        `.sidebar-priority[data-repo-id="${CSS.escape(repoId)}"]`,
+      )
+      ?.focus();
+  });
 
   const renderGroup = (group: RepoGroup) => {
-    const isFavorite = favorites.includes(group.repoId);
+    const level = priorityOf(priorities, group.repoId);
+    const label = `Prioriteit van ${repoNameOnly(group.repoId)}: ${PRIORITY[level].label.toLowerCase()}. Klik om te wijzigen.`;
     return (
       <div className="sidebar-row" key={group.repoId}>
         <button
@@ -71,21 +90,23 @@ export function Sidebar({
         </button>
         <button
           type="button"
-          className={isFavorite ? "sidebar-star on" : "sidebar-star"}
-          aria-label={
-            isFavorite ? "Verwijder uit favorieten" : "Markeer als favoriet"
-          }
-          aria-pressed={isFavorite}
-          onClick={() => toggleFavorite(group.repoId)}
+          className={`sidebar-priority priority-${level}`}
+          aria-label={label}
+          title={label}
+          data-repo-id={group.repoId}
+          onClick={() => {
+            refocusRepoId.current = group.repoId;
+            onCyclePriority(group.repoId);
+          }}
         >
-          {isFavorite ? "★" : "☆"}
+          <PriorityBars level={level} />
         </button>
       </div>
     );
   };
 
   return (
-    <nav className="sidebar">
+    <nav className="sidebar" ref={navRef}>
       {/* Loopt door tot de vensterrand: deze strook houdt de macOS-stoplichten
           vrij en lijnt de eerste rij uit met de onderkant van de toolbar. */}
       <div className="sidebar-top" data-tauri-drag-region />
@@ -116,14 +137,14 @@ export function Sidebar({
           <span className="sidebar-name sidebar-name-all">Alles</span>
           <span className="sidebar-count mono">{totalCount}</span>
         </button>
-        {favoriteGroups.length > 0 && (
-          <>
-            <div className="sidebar-heading mono">Favorieten</div>
-            {favoriteGroups.map(renderGroup)}
-          </>
-        )}
-        <div className="sidebar-heading mono">Projecten</div>
-        {otherGroups.map(renderGroup)}
+        {sections.map((section) => (
+          <div key={section.level}>
+            <div className="sidebar-heading mono">
+              {PRIORITY[section.level].label}
+            </div>
+            {section.groups.map(renderGroup)}
+          </div>
+        ))}
       </div>
       <div className="sidebar-footer">
         <div className="sidebar-login">

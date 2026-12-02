@@ -4,19 +4,27 @@ import {
   type DiffViewMode,
   loadColumns,
   loadDiffView,
-  loadFavorites,
   loadPanels,
+  loadPriorityFirst,
+  loadProjectPriorities,
   loadRepoFilter,
   loadSortMode,
   saveColumns,
   saveDiffView,
-  saveFavorites,
   savePanels,
+  savePriorityFirst,
+  saveProjectPriorities,
   saveRepoFilter,
   saveSortMode,
 } from "./cockpitPrefs";
 import { COLUMN_BOUNDS, DEFAULT_COLUMNS } from "./columnLayout";
 import { DEFAULT_PANELS, PANEL_BOUNDS } from "./panelLayout";
+import {
+  PRIORITY,
+  type ProjectPriorities,
+  type ProjectPriority,
+  priorityOf,
+} from "./projectPriority";
 
 /** vitest draait in een node-omgeving zonder DOM: cockpitPrefs.ts gebruikt
  * localStorage direct, dus hier een minimale in-memory mock (patroon uit
@@ -100,27 +108,97 @@ describe("loadRepoFilter", () => {
   });
 });
 
-describe("loadFavorites", () => {
-  it("geeft de opgeslagen favorieten terug", () => {
+describe("loadProjectPriorities", () => {
+  it("leest elk niveau uit het record terug, Normaal als afwezige sleutel", () => {
+    const levels = Object.keys(PRIORITY) as ProjectPriority[];
+    const stored: ProjectPriorities = {};
+    for (const level of levels) {
+      if (level !== "normaal") stored[`acme/${level}`] = level;
+    }
+    saveProjectPriorities(stored);
+    const loaded = loadProjectPriorities();
+    for (const level of levels) {
+      expect(priorityOf(loaded, `acme/${level}`)).toBe(level);
+    }
+    expect(Object.values(loaded)).not.toContain("normaal");
+  });
+
+  it("geeft een leeg record bij lege storage", () => {
+    expect(loadProjectPriorities()).toEqual({});
+  });
+
+  it("geeft een leeg record bij corrupte JSON", () => {
+    localStorage.setItem("pr-cockpit.projectPriority", "{niet json");
+    expect(loadProjectPriorities()).toEqual({});
+  });
+
+  it("geeft een leeg record bij een array", () => {
+    localStorage.setItem("pr-cockpit.projectPriority", '["hoog"]');
+    expect(loadProjectPriorities()).toEqual({});
+  });
+
+  it("laat per repo een onbekende waarde vallen en houdt de rest", () => {
+    localStorage.setItem(
+      "pr-cockpit.projectPriority",
+      JSON.stringify({
+        "acme/api": "hoog",
+        "acme/onzin": "dringend",
+        "acme/proto": "toString",
+        "acme/normaal": "normaal",
+        "acme/getal": 1,
+        "acme/web": "laag",
+      }),
+    );
+    expect(loadProjectPriorities()).toEqual({
+      "acme/api": "hoog",
+      "acme/web": "laag",
+    });
+  });
+
+  it("zet oude favorieten op Hoog en ruimt de oude sleutel op", () => {
     localStorage.setItem(
       "pr-cockpit.favorites",
       JSON.stringify(["acme/api", "acme/website"]),
     );
-    expect(loadFavorites()).toEqual(["acme/api", "acme/website"]);
+    const expected = { "acme/api": "hoog", "acme/website": "hoog" };
+    expect(loadProjectPriorities()).toEqual(expected);
+    expect(localStorage.getItem("pr-cockpit.favorites")).toBeNull();
+    expect(
+      JSON.parse(localStorage.getItem("pr-cockpit.projectPriority") ?? ""),
+    ).toEqual(expected);
   });
 
-  it("geeft een lege lijst bij lege storage", () => {
-    expect(loadFavorites()).toEqual([]);
+  it("een bestaande nieuwe sleutel gaat voor op oude favorieten", () => {
+    localStorage.setItem(
+      "pr-cockpit.projectPriority",
+      JSON.stringify({ "acme/api": "laag" }),
+    );
+    localStorage.setItem("pr-cockpit.favorites", JSON.stringify(["acme/api"]));
+    expect(loadProjectPriorities()).toEqual({ "acme/api": "laag" });
   });
 
-  it("geeft een lege lijst bij corrupte JSON", () => {
+  it("kapotte oude favorieten tellen als geen favorieten en verdwijnen", () => {
     localStorage.setItem("pr-cockpit.favorites", "{niet json");
-    expect(loadFavorites()).toEqual([]);
+    expect(loadProjectPriorities()).toEqual({});
+    expect(localStorage.getItem("pr-cockpit.favorites")).toBeNull();
+  });
+});
+
+describe("loadPriorityFirst", () => {
+  it("staat standaard aan", () => {
+    expect(loadPriorityFirst()).toBe(true);
   });
 
-  it("geeft een lege lijst als de opgeslagen waarde geen string-array is", () => {
-    localStorage.setItem("pr-cockpit.favorites", JSON.stringify({ a: 1 }));
-    expect(loadFavorites()).toEqual([]);
+  it("onthoudt uit en weer aan", () => {
+    savePriorityFirst(false);
+    expect(loadPriorityFirst()).toBe(false);
+    savePriorityFirst(true);
+    expect(loadPriorityFirst()).toBe(true);
+  });
+
+  it("alleen de waarde false zet hem uit", () => {
+    localStorage.setItem("pr-cockpit.priorityFirst", "onzin");
+    expect(loadPriorityFirst()).toBe(true);
   });
 });
 
@@ -222,11 +300,6 @@ describe("saveSortMode/saveRepoFilter", () => {
   it("schrijft de repo-filter weg zodat loadRepoFilter 'm teruggeeft", () => {
     saveRepoFilter("acme/api");
     expect(loadRepoFilter()).toBe("acme/api");
-  });
-
-  it("schrijft favorieten weg zodat loadFavorites ze teruggeeft", () => {
-    saveFavorites(["acme/api"]);
-    expect(loadFavorites()).toEqual(["acme/api"]);
   });
 
   it("schrijft paneelbreedtes weg zodat loadPanels ze teruggeeft", () => {
