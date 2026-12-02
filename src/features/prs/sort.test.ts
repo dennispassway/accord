@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PullRequest } from "../../lib/github/domain";
 import { toPrNumber, toRepoId } from "../../lib/github/domain";
 import { NORMAL_GATE } from "../../lib/risk";
+import { PRIORITY_LEVELS, type ProjectPriority } from "./projectPriority";
 import type { PrStatusKey } from "./rank";
 import { buildSections, type SortCtx } from "./sort";
 
@@ -338,5 +339,132 @@ describe("buildSections", () => {
     expect(
       sections.find((s) => s.key === "later")?.prs.map((pr) => pr.id),
     ).toEqual(["snoozed"]);
+  });
+});
+
+describe("buildSections met projectprioriteit", () => {
+  const LEVELS = PRIORITY_LEVELS;
+  /** Laagste niveau het recentst bijgewerkt. */
+  const levelsReversed = [...LEVELS].reverse();
+  const STATUS_SHAPES: Record<string, Partial<PullRequest>> = {
+    klaar: {},
+    review: { reviewRequestedFromMe: true },
+    actie: { reviewState: { state: "changesRequested" } },
+    concept: { isDraft: true },
+  };
+
+  function prsPerLevel(): PullRequest[] {
+    return Object.entries(STATUS_SHAPES).flatMap(([status, shape]) =>
+      levelsReversed.map((level, i) =>
+        makePr({
+          ...shape,
+          id: `${status}-${level}`,
+          repoId: toRepoId(`acme/${level}`),
+          updatedAt: `2026-01-0${9 - i}T00:00:00Z`,
+        }),
+      ),
+    );
+  }
+
+  const priorityOf = (repoId: string): ProjectPriority =>
+    LEVELS.find((level) => repoId === `acme/${level}`) ?? "normaal";
+
+  it("triage: binnen elke groep het hogere niveau eerst", () => {
+    const sections = buildSections(prsPerLevel(), "triage", {
+      ...idleCtx,
+      priorityOf,
+    });
+    expect(sections.map((s) => s.key)).toEqual([
+      "review",
+      "klaar",
+      "actie",
+      "concept",
+    ]);
+    for (const section of sections) {
+      expect(section.prs.map((pr) => pr.id)).toEqual(
+        LEVELS.map((level) => `${section.key}-${level}`),
+      );
+    }
+  });
+
+  it("triage: binnen hetzelfde niveau blijft de recency-volgorde staan", () => {
+    const oud = makePr({
+      id: "oud",
+      repoId: toRepoId("acme/hoog"),
+      updatedAt: "2026-01-01T00:00:00Z",
+    });
+    const nieuw = makePr({
+      id: "nieuw",
+      repoId: toRepoId("acme/hoog"),
+      updatedAt: "2026-01-05T00:00:00Z",
+    });
+    const sections = buildSections([oud, nieuw], "triage", {
+      ...idleCtx,
+      priorityOf,
+    });
+    expect(sections[0]?.prs.map((pr) => pr.id)).toEqual(["nieuw", "oud"]);
+  });
+
+  it("zonder priorityOf (toggle uit) blijft de recency-volgorde staan", () => {
+    for (const section of buildSections(prsPerLevel(), "triage", idleCtx)) {
+      expect(section.prs.map((pr) => pr.id)).toEqual(
+        levelsReversed.map((level) => `${section.key}-${level}`),
+      );
+    }
+  });
+
+  it("Later negeert prioriteit en blijft op until oplopend", () => {
+    const hoog = makePr({ id: "hoog", repoId: toRepoId("acme/hoog") });
+    const laag = makePr({ id: "laag", repoId: toRepoId("acme/laag") });
+    const until: Record<string, string> = {
+      laag: "2026-08-02T07:00:00.000Z",
+      hoog: "2026-08-10T07:00:00.000Z",
+    };
+    const sections = buildSections(
+      [hoog, laag],
+      "triage",
+      { ...idleCtx, priorityOf },
+      (pr) => until[pr.id],
+    );
+    expect(sections.map((s) => s.key)).toEqual(["later"]);
+    expect(sections[0]?.prs.map((pr) => pr.id)).toEqual(["laag", "hoog"]);
+  });
+
+  it("project: een Hoog-repo met slechtere rank gaat vóór een Normaal-repo met betere", () => {
+    const normaalKlaar = makePr({
+      id: "normaal",
+      repoId: toRepoId("acme/normaal"),
+    });
+    const hoogConcept = makePr({
+      id: "hoog",
+      repoId: toRepoId("acme/hoog"),
+      isDraft: true,
+    });
+    const laagReview = makePr({
+      id: "laag",
+      repoId: toRepoId("acme/laag"),
+      reviewRequestedFromMe: true,
+    });
+    const prs = [normaalKlaar, hoogConcept, laagReview];
+    expect(
+      buildSections(prs, "project", { ...idleCtx, priorityOf }).map(
+        (s) => s.key,
+      ),
+    ).toEqual(["acme/hoog", "acme/normaal", "acme/laag"]);
+    // Zonder prioriteit: klaar (rank 1) vóór review (3) vóór concept (8).
+    expect(buildSections(prs, "project", idleCtx).map((s) => s.key)).toEqual([
+      "acme/normaal",
+      "acme/laag",
+      "acme/hoog",
+    ]);
+  });
+
+  it("⌘2-⌘4 negeren prioriteit", () => {
+    const prs = prsPerLevel();
+    for (const mode of ["bijgewerkt", "oudste", "omvang"] as const) {
+      expect(buildSections(prs, mode, { ...idleCtx, priorityOf })).toEqual(
+        buildSections(prs, mode, idleCtx),
+      );
+    }
   });
 });

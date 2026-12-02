@@ -2,12 +2,15 @@ import type { ColumnKey, ColumnWidths } from "./columnLayout";
 import { clampColumn, DEFAULT_COLUMNS } from "./columnLayout";
 import type { PanelWidths } from "./panelLayout";
 import { DEFAULT_PANELS, PANEL_BOUNDS } from "./panelLayout";
+import { isProjectPriority, type ProjectPriorities } from "./projectPriority";
 import type { SortMode } from "./sort";
 
 const SORT_MODE_KEY = "pr-cockpit.sortMode";
 const DIFF_VIEW_KEY = "pr-cockpit.diffView";
 const REPO_FILTER_KEY = "pr-cockpit.repoFilter";
-const FAVORITES_KEY = "pr-cockpit.favorites";
+const LEGACY_FAVORITES_KEY = "pr-cockpit.favorites";
+const PRIORITY_KEY = "pr-cockpit.projectPriority";
+const PRIORITY_FIRST_KEY = "pr-cockpit.priorityFirst";
 const PANELS_KEY = "pr-cockpit.panels";
 const COLUMNS_KEY = "pr-cockpit.columns";
 
@@ -66,23 +69,64 @@ export function saveRepoFilter(repoId: string): void {
   localStorage.setItem(REPO_FILTER_KEY, repoId);
 }
 
-/** Als favoriet gemarkeerde repo's; alles wat geen string-array is (corrupte
- * of oude waarde) valt terug op een lege lijst. */
-export function loadFavorites(): string[] {
-  const stored = localStorage.getItem(FAVORITES_KEY);
-  if (stored === null) return [];
+function parseJson(stored: string): unknown {
   try {
-    const parsed: unknown = JSON.parse(stored);
-    return Array.isArray(parsed) && parsed.every((id) => typeof id === "string")
-      ? parsed
-      : [];
+    return JSON.parse(stored);
   } catch {
-    return [];
+    return null;
   }
 }
 
-export function saveFavorites(repoIds: string[]): void {
-  localStorage.setItem(FAVORITES_KEY, JSON.stringify(repoIds));
+/** Per repo een afwijking van Normaal. Een onbekende waarde (ook "normaal" of
+ * "toString") valt per repo weg; wat geen object is geeft {}. */
+function parsePriorities(stored: string): ProjectPriorities {
+  const parsed = parseJson(stored);
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {};
+  }
+  const out: ProjectPriorities = {};
+  for (const [repoId, level] of Object.entries(parsed)) {
+    if (isProjectPriority(level) && level !== "normaal") out[repoId] = level;
+  }
+  return out;
+}
+
+/** Oude favorieten worden Hoog. Eerst schrijven, dan pas de oude sleutel
+ * weghalen, zodat een fout halverwege geen favorieten kost. Dit draait in de
+ * render van Cockpit: een volle storage mag daar niet gooien, dus dan geldt
+ * de migratie alleen voor deze sessie en blijft de oude sleutel staan. */
+export function loadProjectPriorities(): ProjectPriorities {
+  const stored = localStorage.getItem(PRIORITY_KEY);
+  if (stored !== null) return parsePriorities(stored);
+  const legacy = localStorage.getItem(LEGACY_FAVORITES_KEY);
+  if (legacy === null) return {};
+  const favorites = parseJson(legacy);
+  const migrated: ProjectPriorities = {};
+  if (Array.isArray(favorites)) {
+    for (const id of favorites) {
+      if (typeof id === "string") migrated[id] = "hoog";
+    }
+  }
+  try {
+    saveProjectPriorities(migrated);
+    localStorage.removeItem(LEGACY_FAVORITES_KEY);
+  } catch {
+    // Volgende start probeert het opnieuw.
+  }
+  return migrated;
+}
+
+export function saveProjectPriorities(priorities: ProjectPriorities): void {
+  localStorage.setItem(PRIORITY_KEY, JSON.stringify(priorities));
+}
+
+/** "Prioriteit gaat voor" staat standaard aan; alleen "false" zet hem uit. */
+export function loadPriorityFirst(): boolean {
+  return localStorage.getItem(PRIORITY_FIRST_KEY) !== "false";
+}
+
+export function savePriorityFirst(on: boolean): void {
+  localStorage.setItem(PRIORITY_FIRST_KEY, String(on));
 }
 
 /** Versleepte breedtes van de twee zijpanelen. Alles wat geen paar getallen

@@ -58,7 +58,7 @@
   white-space: nowrap;
 }
 
-/* Kop en scheiding: alleen in het persoonfiltermenu (PersonMenu). */
+/* Kop: PersonMenu. Scheiding: PersonMenu en de toggle in SortMenu. */
 .sort-menu-heading {
   padding: 4px 8px 2px;
   font-size: 10px;
@@ -80,4 +80,36 @@
   font-size: 10px;
   font-weight: 500;
   color: var(--text-3);
+}
+
+/* Toggle "Prioriteit gaat voor": twee regels, dus hoger dan een modusregel. */
+.sort-menu-toggle {
+  height: auto;
+  min-height: 27px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  align-items: flex-start;
+}
+
+.sort-menu-checkbox {
+  flex: 0 0 12px;
+  height: 12px;
+  margin-top: 1px;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--accent);
+}
+
+.sort-menu-toggle[aria-checked="true"] .sort-menu-checkbox {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.sort-menu-hint {
+  display: block;
+  margin-top: 1px;
+  font-size: 10.5px;
+  color: var(--text-3);
+  white-space: normal;
 }

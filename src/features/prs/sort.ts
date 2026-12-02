@@ -1,5 +1,6 @@
-import type { PullRequest } from "../../lib/github/domain";
+import type { PullRequest, RepoId } from "../../lib/github/domain";
 import type { RiskGate } from "../../lib/risk";
+import { type ProjectPriority, priorityRank } from "./projectPriority";
 import { type PrStatus, type PrStatusKey, prStatus } from "./rank";
 
 export type SortMode =
@@ -15,6 +16,9 @@ export interface SortCtx {
   /** Zit deze PR vast achter een andere PR in de stack? */
   isStackBlocked: (pr: PullRequest) => boolean;
   riskOf: (pr: PullRequest) => RiskGate;
+  /** Alleen gezet als "Prioriteit gaat voor" aan staat. Geldt voor triage en
+   * project; ⌘2-⌘4 zijn een expliciete volgorde en negeren hem. */
+  priorityOf?: (repoId: string) => ProjectPriority;
 }
 
 export interface PrSection {
@@ -55,6 +59,11 @@ function statusOf(pr: PullRequest, ctx: SortCtx): PrStatus {
 /** Meest recent bijgewerkt eerst. */
 function byRecencyDesc(a: PullRequest, b: PullRequest): number {
   return b.updatedAt.localeCompare(a.updatedAt);
+}
+
+/** Toggle uit: iedereen gelijk, zodat de volgorde die van vóór prioriteit is. */
+function levelOf(repoId: string, ctx: SortCtx): number {
+  return ctx.priorityOf ? priorityRank(ctx.priorityOf(repoId)) : 0;
 }
 
 /**
@@ -143,7 +152,11 @@ export function buildSections(
       ...TRIAGE_ORDER.map((key) => ({
         key,
         titel: TRIAGE_TITEL[key],
-        prs: sorted.filter((pr) => statusOf(pr, ctx).key === key),
+        // Per sectie en niet in byTriage: een sectie kan meerdere ranks
+        // dragen, en Hoog hoort boven Laag te staan ongeacht de rank.
+        prs: sorted
+          .filter((pr) => statusOf(pr, ctx).key === key)
+          .sort((a, b) => levelOf(a.repoId, ctx) - levelOf(b.repoId, ctx)),
         statusKey: key,
       })).filter((sec) => sec.prs.length > 0),
       ...later,
@@ -151,7 +164,7 @@ export function buildSections(
   }
 
   if (mode === "project") {
-    const byRepo = new Map<string, PullRequest[]>();
+    const byRepo = new Map<RepoId, PullRequest[]>();
     for (const pr of sorted) {
       const rows = byRepo.get(pr.repoId) ?? [];
       rows.push(pr);
@@ -166,7 +179,11 @@ export function buildSections(
           // Rijen staan al op triage-volgorde, dus de eerste heeft de beste rank.
           best: statusOf(rows[0] as PullRequest, ctx),
         }))
-        .sort((a, b) => a.best.rank - b.best.rank)
+        .sort(
+          (a, b) =>
+            levelOf(a.key, ctx) - levelOf(b.key, ctx) ||
+            a.best.rank - b.best.rank,
+        )
         .map(({ key, titel, prs: rows, best }) => ({
           key,
           titel,
