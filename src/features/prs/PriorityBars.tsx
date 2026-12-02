@@ -1,3 +1,4 @@
+import "./priority.css";
 import { PRIORITY, type ProjectPriority } from "./projectPriority";
 
 const HEIGHTS = [5, 8, 11] as const;
@@ -15,6 +16,29 @@ export function PriorityBars({ level }: { level: ProjectPriority }) {
           style={{ height }}
         />
       ))}
+    </span>
+  );
+}
+
+/** Het niveau in de projectcel van een rij. */
+export function PriorityIndicator({ level }: { level: ProjectPriority }) {
+  return (
+    <span
+      className={`priority-indicator priority-${level}`}
+      role="img"
+      aria-label={`Prioriteit ${PRIORITY[level].label.toLowerCase()}`}
+    >
+      <PriorityBars level={level} />
+    </span>
+  );
+}
+
+/** Niveauchip in de projectkop van ⌘5, op een tint van 11% van zijn kleur. */
+export function PriorityChip({ level }: { level: ProjectPriority }) {
+  return (
+    <span className={`priority-chip priority-${level}`}>
+      <PriorityBars level={level} />
+      {PRIORITY[level].label}
     </span>
   );
 }

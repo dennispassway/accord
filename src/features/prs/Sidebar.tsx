@@ -11,7 +11,6 @@ import {
   type ProjectPriorities,
   priorityOf,
 } from "./projectPriority";
-import "./priority.css";
 import "./sidebar.css";
 
 interface SidebarProps {

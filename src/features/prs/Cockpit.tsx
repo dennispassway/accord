@@ -1284,6 +1284,7 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
                 onToggleLater={() =>
                   setLaterCollapsed((collapsed) => !collapsed)
                 }
+                priorities={priorities}
               />
             </div>
             <ResizeHandle
