@@ -111,7 +111,7 @@
   background: var(--accent-soft);
 }
 
-/* Ruimte voor de sterknop, zodat die de count niet overlapt. */
+/* Ruimte voor de niveauknop, zodat die de count niet overlapt. */
 .sidebar-row .sidebar-item {
   padding-right: 26px;
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PullRequest } from "../../lib/github/domain";
 import { toPrNumber, toRepoId } from "../../lib/github/domain";
 import { NORMAL_GATE } from "../../lib/risk";
-import { PRIORITY, type ProjectPriority } from "./projectPriority";
+import { PRIORITY_LEVELS, type ProjectPriority } from "./projectPriority";
 import type { PrStatusKey } from "./rank";
 import { buildSections, type SortCtx } from "./sort";
 
@@ -343,12 +343,9 @@ describe("buildSections", () => {
 });
 
 describe("buildSections met projectprioriteit", () => {
-  const LEVELS = Object.keys(PRIORITY) as ProjectPriority[];
-  /** Laagste niveau het recentst bijgewerkt, zodat de triagevolgorde zonder
-   * prioriteit precies omgekeerd uitkomt. */
-  const levelsReversed = [...LEVELS].sort(
-    (a, b) => PRIORITY[b].order - PRIORITY[a].order,
-  );
+  const LEVELS = PRIORITY_LEVELS;
+  /** Laagste niveau het recentst bijgewerkt. */
+  const levelsReversed = [...LEVELS].reverse();
   const STATUS_SHAPES: Record<string, Partial<PullRequest>> = {
     klaar: {},
     review: { reviewRequestedFromMe: true },
@@ -377,9 +374,6 @@ describe("buildSections met projectprioriteit", () => {
       ...idleCtx,
       priorityOf,
     });
-    const expected = [...LEVELS].sort(
-      (a, b) => PRIORITY[a].order - PRIORITY[b].order,
-    );
     expect(sections.map((s) => s.key)).toEqual([
       "review",
       "klaar",
@@ -388,7 +382,7 @@ describe("buildSections met projectprioriteit", () => {
     ]);
     for (const section of sections) {
       expect(section.prs.map((pr) => pr.id)).toEqual(
-        expected.map((level) => `${section.key}-${level}`),
+        LEVELS.map((level) => `${section.key}-${level}`),
       );
     }
   });
@@ -411,20 +405,12 @@ describe("buildSections met projectprioriteit", () => {
     expect(sections[0]?.prs.map((pr) => pr.id)).toEqual(["nieuw", "oud"]);
   });
 
-  it("zonder priorityOf (toggle uit) is de uitvoer gelijk aan vandaag", () => {
-    const prs = prsPerLevel();
-    for (const mode of ["triage", "project"] as const) {
-      expect(buildSections(prs, mode, idleCtx)).toEqual(
-        buildSections(prs, mode, { ...idleCtx, priorityOf: undefined }),
+  it("zonder priorityOf (toggle uit) blijft de recency-volgorde staan", () => {
+    for (const section of buildSections(prsPerLevel(), "triage", idleCtx)) {
+      expect(section.prs.map((pr) => pr.id)).toEqual(
+        levelsReversed.map((level) => `${section.key}-${level}`),
       );
     }
-    // En de volgorde is dan echt de omgekeerde (recency), niet toevallig gelijk.
-    const klaar = buildSections(prs, "triage", idleCtx).find(
-      (s) => s.key === "klaar",
-    );
-    expect(klaar?.prs.map((pr) => pr.id)).toEqual(
-      levelsReversed.map((level) => `klaar-${level}`),
-    );
   });
 
   it("Later negeert prioriteit en blijft op until oplopend", () => {

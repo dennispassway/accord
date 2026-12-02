@@ -8,8 +8,7 @@ import type { SortMode } from "./sort";
 const SORT_MODE_KEY = "pr-cockpit.sortMode";
 const DIFF_VIEW_KEY = "pr-cockpit.diffView";
 const REPO_FILTER_KEY = "pr-cockpit.repoFilter";
-/** Alleen nog gelezen om oude favorieten naar Hoog te migreren. */
-const FAVORITES_KEY = "pr-cockpit.favorites";
+const LEGACY_FAVORITES_KEY = "pr-cockpit.favorites";
 const PRIORITY_KEY = "pr-cockpit.projectPriority";
 const PRIORITY_FIRST_KEY = "pr-cockpit.priorityFirst";
 const PANELS_KEY = "pr-cockpit.panels";
@@ -92,13 +91,14 @@ function parsePriorities(stored: string): ProjectPriorities {
   return out;
 }
 
-/** Projectniveaus. Eenmalige migratie: bestaat de nieuwe sleutel nog niet,
- * dan wordt elke oude favoriet Hoog. Eerst schrijven, dan pas de oude sleutel
- * weghalen, zodat een fout halverwege geen favorieten kost. */
+/** Oude favorieten worden Hoog. Eerst schrijven, dan pas de oude sleutel
+ * weghalen, zodat een fout halverwege geen favorieten kost. Dit draait in de
+ * render van Cockpit: een volle storage mag daar niet gooien, dus dan geldt
+ * de migratie alleen voor deze sessie en blijft de oude sleutel staan. */
 export function loadProjectPriorities(): ProjectPriorities {
   const stored = localStorage.getItem(PRIORITY_KEY);
   if (stored !== null) return parsePriorities(stored);
-  const legacy = localStorage.getItem(FAVORITES_KEY);
+  const legacy = localStorage.getItem(LEGACY_FAVORITES_KEY);
   if (legacy === null) return {};
   const favorites = parseJson(legacy);
   const migrated: ProjectPriorities = {};
@@ -107,8 +107,12 @@ export function loadProjectPriorities(): ProjectPriorities {
       if (typeof id === "string") migrated[id] = "hoog";
     }
   }
-  saveProjectPriorities(migrated);
-  localStorage.removeItem(FAVORITES_KEY);
+  try {
+    saveProjectPriorities(migrated);
+    localStorage.removeItem(LEGACY_FAVORITES_KEY);
+  } catch {
+    // Volgende start probeert het opnieuw.
+  }
   return migrated;
 }
 

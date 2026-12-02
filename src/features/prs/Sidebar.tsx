@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import appIconUrl from "../../../src-tauri/icons/icon.svg?no-inline";
 import type { RepoId } from "../../lib/github/domain";
 import type { RepoGroup } from "../../lib/github/organize";
@@ -41,8 +41,7 @@ export function Sidebar({
   priorities,
   onCyclePriority,
 }: SidebarProps) {
-  /** Eén sectie per niveau; volgorde binnen een sectie blijft die van
-   * groupByRepo, en een lege sectie vervalt. */
+  /** Binnen een sectie blijft de volgorde van groupByRepo. */
   const sections = PRIORITY_LEVELS.map((level) => ({
     level,
     groups: groups.filter(
@@ -138,12 +137,12 @@ export function Sidebar({
           <span className="sidebar-count mono">{totalCount}</span>
         </button>
         {sections.map((section) => (
-          <div key={section.level}>
+          <Fragment key={section.level}>
             <div className="sidebar-heading mono">
               {PRIORITY[section.level].label}
             </div>
             {section.groups.map(renderGroup)}
-          </div>
+          </Fragment>
         ))}
       </div>
       <div className="sidebar-footer">

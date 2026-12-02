@@ -1,6 +1,6 @@
-import type { PullRequest } from "../../lib/github/domain";
+import type { PullRequest, RepoId } from "../../lib/github/domain";
 import type { RiskGate } from "../../lib/risk";
-import { PRIORITY, type ProjectPriority } from "./projectPriority";
+import { type ProjectPriority, priorityRank } from "./projectPriority";
 import { type PrStatus, type PrStatusKey, prStatus } from "./rank";
 
 export type SortMode =
@@ -59,6 +59,11 @@ function statusOf(pr: PullRequest, ctx: SortCtx): PrStatus {
 /** Meest recent bijgewerkt eerst. */
 function byRecencyDesc(a: PullRequest, b: PullRequest): number {
   return b.updatedAt.localeCompare(a.updatedAt);
+}
+
+/** Toggle uit: iedereen gelijk, zodat de volgorde die van vóór prioriteit is. */
+function levelOf(repoId: string, ctx: SortCtx): number {
+  return ctx.priorityOf ? priorityRank(ctx.priorityOf(repoId)) : 0;
 }
 
 /**
@@ -141,20 +146,17 @@ export function buildSections(
     snoozeUntilOf != null ? laterSection(snoozed, snoozeUntilOf) : [];
 
   const sorted = sortPrs(active, mode, ctx);
-  /** 0 voor iedereen als de toggle uit staat, zodat de volgorde dan gelijk
-   * blijft aan die zonder prioriteit. */
-  const levelOrder = (repoId: string): number =>
-    ctx.priorityOf ? PRIORITY[ctx.priorityOf(repoId)].order : 0;
 
   if (mode === "triage") {
     return [
       ...TRIAGE_ORDER.map((key) => ({
         key,
         titel: TRIAGE_TITEL[key],
-        // Stabiel na byTriage: binnen een niveau blijft de triagevolgorde staan.
+        // Per sectie en niet in byTriage: een sectie kan meerdere ranks
+        // dragen, en Hoog hoort boven Laag te staan ongeacht de rank.
         prs: sorted
           .filter((pr) => statusOf(pr, ctx).key === key)
-          .sort((a, b) => levelOrder(a.repoId) - levelOrder(b.repoId)),
+          .sort((a, b) => levelOf(a.repoId, ctx) - levelOf(b.repoId, ctx)),
         statusKey: key,
       })).filter((sec) => sec.prs.length > 0),
       ...later,
@@ -162,7 +164,7 @@ export function buildSections(
   }
 
   if (mode === "project") {
-    const byRepo = new Map<string, PullRequest[]>();
+    const byRepo = new Map<RepoId, PullRequest[]>();
     for (const pr of sorted) {
       const rows = byRepo.get(pr.repoId) ?? [];
       rows.push(pr);
@@ -179,7 +181,8 @@ export function buildSections(
         }))
         .sort(
           (a, b) =>
-            levelOrder(a.key) - levelOrder(b.key) || a.best.rank - b.best.rank,
+            levelOf(a.key, ctx) - levelOf(b.key, ctx) ||
+            a.best.rank - b.best.rank,
         )
         .map(({ key, titel, prs: rows, best }) => ({
           key,

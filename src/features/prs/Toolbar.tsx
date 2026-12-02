@@ -34,8 +34,8 @@ interface ToolbarProps {
   sortMode?: SortMode;
   sortOpen?: boolean;
   onSelectSort?: (mode: SortMode) => void;
-  priorityFirst?: boolean;
-  onTogglePriorityFirst?: () => void;
+  priorityFirst: boolean;
+  onTogglePriorityFirst: () => void;
   onCloseSort?: () => void;
   personFilter: PersonFilter;
   people: PersonOption[];
@@ -66,8 +66,8 @@ export function Toolbar({
   sortMode,
   sortOpen = false,
   onSelectSort = () => {},
-  priorityFirst = true,
-  onTogglePriorityFirst = () => {},
+  priorityFirst,
+  onTogglePriorityFirst,
   onCloseSort = () => {},
   personFilter,
   people,
