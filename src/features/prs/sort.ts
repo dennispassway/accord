@@ -1,5 +1,6 @@
 import type { PullRequest } from "../../lib/github/domain";
 import type { RiskGate } from "../../lib/risk";
+import { PRIORITY, type ProjectPriority } from "./projectPriority";
 import { type PrStatus, type PrStatusKey, prStatus } from "./rank";
 
 export type SortMode =
@@ -15,6 +16,9 @@ export interface SortCtx {
   /** Zit deze PR vast achter een andere PR in de stack? */
   isStackBlocked: (pr: PullRequest) => boolean;
   riskOf: (pr: PullRequest) => RiskGate;
+  /** Alleen gezet als "Prioriteit gaat voor" aan staat. Geldt voor triage en
+   * project; ⌘2-⌘4 zijn een expliciete volgorde en negeren hem. */
+  priorityOf?: (repoId: string) => ProjectPriority;
 }
 
 export interface PrSection {
@@ -137,13 +141,20 @@ export function buildSections(
     snoozeUntilOf != null ? laterSection(snoozed, snoozeUntilOf) : [];
 
   const sorted = sortPrs(active, mode, ctx);
+  /** 0 voor iedereen als de toggle uit staat, zodat de volgorde dan gelijk
+   * blijft aan die zonder prioriteit. */
+  const levelOrder = (repoId: string): number =>
+    ctx.priorityOf ? PRIORITY[ctx.priorityOf(repoId)].order : 0;
 
   if (mode === "triage") {
     return [
       ...TRIAGE_ORDER.map((key) => ({
         key,
         titel: TRIAGE_TITEL[key],
-        prs: sorted.filter((pr) => statusOf(pr, ctx).key === key),
+        // Stabiel na byTriage: binnen een niveau blijft de triagevolgorde staan.
+        prs: sorted
+          .filter((pr) => statusOf(pr, ctx).key === key)
+          .sort((a, b) => levelOrder(a.repoId) - levelOrder(b.repoId)),
         statusKey: key,
       })).filter((sec) => sec.prs.length > 0),
       ...later,
@@ -166,7 +177,10 @@ export function buildSections(
           // Rijen staan al op triage-volgorde, dus de eerste heeft de beste rank.
           best: statusOf(rows[0] as PullRequest, ctx),
         }))
-        .sort((a, b) => a.best.rank - b.best.rank)
+        .sort(
+          (a, b) =>
+            levelOrder(a.key) - levelOrder(b.key) || a.best.rank - b.best.rank,
+        )
         .map(({ key, titel, prs: rows, best }) => ({
           key,
           titel,
