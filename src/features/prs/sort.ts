@@ -27,6 +27,8 @@ export interface PrSection {
   prs: PullRequest[];
   /** Statuskleur voor de sectiekop-dot; leeg als de sectie geen titel toont. */
   statusKey: PrStatusKey | null;
+  /** Alleen in de projectmodus: de repo van deze sectie, voor de niveauchip. */
+  repoId?: RepoId;
 }
 
 /**
@@ -189,6 +191,7 @@ export function buildSections(
           titel,
           prs: rows,
           statusKey: best.key,
+          repoId: key,
         })),
       ...later,
     ];

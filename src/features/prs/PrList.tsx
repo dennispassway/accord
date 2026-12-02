@@ -27,6 +27,8 @@ import {
   StackIcon,
 } from "./icons";
 import "./prlist.css";
+import { PriorityChip, PriorityIndicator } from "./PriorityBars";
+import { type ProjectPriorities, priorityOf } from "./projectPriority";
 import { ResizeHandle } from "./ResizeHandle";
 import { RiskBadge } from "./RiskBadge";
 import { RowMetrics } from "./RowMetrics";
@@ -76,6 +78,8 @@ interface PrListProps {
    * want die bepaalt ook welke rijen meetellen voor toetsenbordnavigatie. */
   laterCollapsed: boolean;
   onToggleLater: () => void;
+  /** Projectniveaus, voor de balkjes in de projectcel en de chip in ⌘5. */
+  priorities: ProjectPriorities;
 }
 
 export function keyOfPr(pr: PullRequest): string {
@@ -126,6 +130,7 @@ export function PrList({
   snoozeUntilOf,
   laterCollapsed,
   onToggleLater,
+  priorities,
 }: PrListProps) {
   const { gateOf } = useRisk();
   const selectedRowRef = useRef<HTMLButtonElement>(null);
@@ -232,6 +237,9 @@ export function PrList({
             )}
             <span className="pl-group-title">{section.titel}</span>
             <span className="pl-group-count">{section.prs.length}</span>
+            {section.repoId != null && (
+              <PriorityChip level={priorityOf(priorities, section.repoId)} />
+            )}
           </div>
         )}
         <button
@@ -263,6 +271,10 @@ export function PrList({
         >
           {showRepoMeta && (
             <span className="pl-cell pl-cell-project mono" title={pr.repoId}>
+              {/* Niet in de stipstand: daar is de cel te smal (columnLayout). */}
+              {applied.projectLabel && (
+                <PriorityIndicator level={priorityOf(priorities, pr.repoId)} />
+              )}
               <span
                 className="pl-repo-dot"
                 style={{ background: repoDotBg(pr.repoId) }}

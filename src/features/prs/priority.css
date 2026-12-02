@@ -16,3 +16,33 @@
 .priority-bar.on {
   opacity: 1;
 }
+
+.priority-indicator {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: var(--text-3);
+}
+
+.priority-indicator.priority-hoog {
+  color: var(--accent);
+}
+
+/* Tint van 11%, net als de statuschips: zie css-kleur-op-eigen-tint.md.
+ * --accent staat in themeContrast.test.ts, --text-2 alleen indirect via de
+ * concept-pill in prlist.css: wisselt die van token, toets de chip dan zelf. */
+.priority-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  color: var(--text-2);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.priority-chip.priority-hoog {
+  color: var(--accent);
+}

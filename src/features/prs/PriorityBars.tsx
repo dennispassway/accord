@@ -1,4 +1,6 @@
+import "./priority.css";
 import {
+  PRIORITY,
   PRIORITY_LEVELS,
   type ProjectPriority,
   priorityRank,
@@ -18,6 +20,27 @@ export function PriorityBars({ level }: { level: ProjectPriority }) {
           style={{ height }}
         />
       ))}
+    </span>
+  );
+}
+
+export function PriorityIndicator({ level }: { level: ProjectPriority }) {
+  return (
+    <span
+      className={`priority-indicator priority-${level}`}
+      role="img"
+      aria-label={`Prioriteit ${PRIORITY[level].label.toLowerCase()}`}
+    >
+      <PriorityBars level={level} />
+    </span>
+  );
+}
+
+export function PriorityChip({ level }: { level: ProjectPriority }) {
+  return (
+    <span className={`priority-chip priority-${level}`}>
+      <PriorityBars level={level} />
+      {PRIORITY[level].label}
     </span>
   );
 }
