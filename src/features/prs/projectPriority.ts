@@ -1,20 +1,19 @@
 export type ProjectPriority = "hoog" | "normaal" | "laag";
 
-/** Eén bron voor de niveaus: de lijst, de sorteervolgorde, de sidebarkoppen
- * en de labels komen hieruit. `filled` is het aantal gevulde balkjes. */
-export const PRIORITY: Record<
-  ProjectPriority,
-  { order: 0 | 1 | 2; label: string; filled: 1 | 2 | 3 }
-> = {
-  hoog: { order: 0, label: "Hoog", filled: 3 },
-  normaal: { order: 1, label: "Normaal", filled: 2 },
-  laag: { order: 2, label: "Laag", filled: 1 },
+/** De sleutelvolgorde is de rangorde, hoog eerst (zoals TRIAGE_TITEL in
+ * sort.ts); het record dwingt af dat een nieuw niveau een label krijgt. */
+export const PRIORITY: Record<ProjectPriority, { label: string }> = {
+  hoog: { label: "Hoog" },
+  normaal: { label: "Normaal" },
+  laag: { label: "Laag" },
 };
 
-/** Op volgorde van `order`, hoog eerst. */
-export const PRIORITY_LEVELS = (
-  Object.keys(PRIORITY) as ProjectPriority[]
-).sort((a, b) => PRIORITY[a].order - PRIORITY[b].order);
+export const PRIORITY_LEVELS = Object.keys(PRIORITY) as ProjectPriority[];
+
+/** 0 voor hoog, oplopend. */
+export function priorityRank(level: ProjectPriority): number {
+  return PRIORITY_LEVELS.indexOf(level);
+}
 
 /** Opgeslagen afwijkingen van Normaal, per repoId. Normaal staat er nooit in:
  * terugzetten verwijdert de sleutel. */
@@ -26,10 +25,10 @@ export function isProjectPriority(value: unknown): value is ProjectPriority {
   return typeof value === "string" && Object.keys(PRIORITY).includes(value);
 }
 
-/** Hoog -> Normaal -> Laag -> Hoog, zoals de knop in de sidebar. */
-export function nextPriority(level: ProjectPriority): ProjectPriority {
-  const i = PRIORITY_LEVELS.indexOf(level);
-  return PRIORITY_LEVELS[(i + 1) % PRIORITY_LEVELS.length] as ProjectPriority;
+function nextPriority(level: ProjectPriority): ProjectPriority {
+  const next =
+    PRIORITY_LEVELS[(priorityRank(level) + 1) % PRIORITY_LEVELS.length];
+  return next ?? level;
 }
 
 export function priorityOf(
@@ -37,4 +36,16 @@ export function priorityOf(
   repoId: string,
 ): ProjectPriority {
   return map[repoId] ?? "normaal";
+}
+
+/** Zet repoId een niveau verder; Normaal haalt de sleutel weg. */
+export function cyclePriority(
+  map: ProjectPriorities,
+  repoId: string,
+): ProjectPriorities {
+  const next = { ...map };
+  const level = nextPriority(priorityOf(map, repoId));
+  if (level === "normaal") delete next[repoId];
+  else next[repoId] = level;
+  return next;
 }

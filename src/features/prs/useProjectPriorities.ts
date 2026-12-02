@@ -5,37 +5,34 @@ import {
   savePriorityFirst,
   saveProjectPriorities,
 } from "./cockpitPrefs";
-import {
-  nextPriority,
-  type ProjectPriorities,
-  priorityOf,
-} from "./projectPriority";
+import { cyclePriority, type ProjectPriorities } from "./projectPriority";
 
-/** Projectniveaus plus de toggle "Prioriteit gaat voor". Hoort bij de Cockpit,
- * want zowel de sidebar als de sortering lezen ze. */
 export function useProjectPriorities() {
   const [priorities, setPriorities] = useState<ProjectPriorities>(
     loadProjectPriorities,
   );
-  const [priorityFirst, setPriorityFirstState] =
+  const [priorityFirst, setPriorityFirst] =
     useState<boolean>(loadPriorityFirst);
 
-  const cyclePriority = useCallback((repoId: string) => {
+  const cycle = useCallback((repoId: string) => {
     setPriorities((prev) => {
-      const next = { ...prev };
-      const level = nextPriority(priorityOf(prev, repoId));
-      // Normaal wordt niet opgeslagen: de sleutel verdwijnt.
-      if (level === "normaal") delete next[repoId];
-      else next[repoId] = level;
+      const next = cyclePriority(prev, repoId);
       saveProjectPriorities(next);
       return next;
     });
   }, []);
 
-  const setPriorityFirst = useCallback((on: boolean) => {
-    setPriorityFirstState(on);
-    savePriorityFirst(on);
+  const togglePriorityFirst = useCallback(() => {
+    setPriorityFirst((on) => {
+      savePriorityFirst(!on);
+      return !on;
+    });
   }, []);
 
-  return { priorities, cyclePriority, priorityFirst, setPriorityFirst };
+  return {
+    priorities,
+    cyclePriority: cycle,
+    priorityFirst,
+    togglePriorityFirst,
+  };
 }

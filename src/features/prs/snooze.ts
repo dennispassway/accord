@@ -47,7 +47,7 @@ function isValidEntry(value: unknown): value is SnoozeEntry {
 }
 
 /** Onthouden snoozes; corrupte of ongeldige entries vallen stil weg (zelfde
- * patroon als loadFavorites in cockpitPrefs.ts). */
+ * patroon als loadProjectPriorities in cockpitPrefs.ts). */
 export function loadSnoozes(
   storage: SnoozeStorage = localStorage,
 ): SnoozeStore {

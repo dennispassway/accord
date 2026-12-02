@@ -265,7 +265,7 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
   );
   const [search, setSearch] = useState("");
   const [sortMode, setSortModeState] = useState<SortMode>(loadSortMode);
-  const { priorities, cyclePriority, priorityFirst, setPriorityFirst } =
+  const { priorities, cyclePriority, priorityFirst, togglePriorityFirst } =
     useProjectPriorities();
   const setSelectedRepoId = useCallback(
     (
@@ -1180,7 +1180,7 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
             sortOpen={toolbarMenu === "sort"}
             onSelectSort={setSortMode}
             priorityFirst={priorityFirst}
-            onTogglePriorityFirst={() => setPriorityFirst(!priorityFirst)}
+            onTogglePriorityFirst={togglePriorityFirst}
             onCloseSort={() => setToolbarMenu(null)}
             personFilter={personFilter}
             people={people}

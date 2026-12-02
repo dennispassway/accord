@@ -28,7 +28,8 @@
 }
 
 /* Tint van 11%, net als de statuschips: zie css-kleur-op-eigen-tint.md.
- * --accent en --text-2 staan allebei in themeContrast.test.ts. */
+ * --accent staat in themeContrast.test.ts, --text-2 alleen indirect via de
+ * concept-pill in prlist.css: wisselt die van token, toets de chip dan zelf. */
 .priority-chip {
   flex: 0 0 auto;
   display: inline-flex;

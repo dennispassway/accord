@@ -15,7 +15,6 @@ vi.mock("./useContainerWidth", () => ({
 
 beforeEach(() => {
   listWidth = 720;
-  // useColumnWidths leest de opgeslagen breedtes; leeg geeft de defaults.
   vi.stubGlobal("localStorage", {
     getItem: () => null,
     setItem: () => {},
@@ -94,8 +93,11 @@ describe("PrList projectprioriteit", () => {
   it("toont per rij het niveau als balkjes met een label uit het record", () => {
     const html = render(flat);
     for (const level of LEVELS) {
-      expect(html).toContain(
-        `aria-label="Prioriteit ${PRIORITY[level].label.toLowerCase()}"`,
+      // De indicator staat in de projectcel van de rij van díe repo.
+      expect(html).toMatch(
+        new RegExp(
+          `title="acme/${level}"><span[^>]*aria-label="Prioriteit ${PRIORITY[level].label.toLowerCase()}"`,
+        ),
       );
     }
   });
@@ -113,7 +115,7 @@ describe("PrList projectprioriteit", () => {
         key: "acme/hoog",
         titel: "acme/hoog",
         statusKey: "klaar",
-        repoId: "acme/hoog",
+        repoId: toRepoId("acme/hoog"),
         prs: [makePr("acme/hoog")],
       },
     ]);
@@ -121,6 +123,15 @@ describe("PrList projectprioriteit", () => {
   });
 
   it("een triagesectie krijgt geen chip", () => {
-    expect(render(flat)).not.toContain("priority-chip");
+    const html = render([
+      {
+        key: "klaar",
+        titel: "Klaar",
+        statusKey: "klaar",
+        prs: [makePr("acme/hoog")],
+      },
+    ]);
+    expect(html).toContain("pl-group-header");
+    expect(html).not.toContain("priority-chip");
   });
 });

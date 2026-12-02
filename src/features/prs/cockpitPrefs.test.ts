@@ -177,6 +177,15 @@ describe("loadProjectPriorities", () => {
     expect(loadProjectPriorities()).toEqual({ "acme/api": "laag" });
   });
 
+  it("een volle storage bij de migratie gooit niet en houdt de oude sleutel", () => {
+    localStorage.setItem("pr-cockpit.favorites", JSON.stringify(["acme/api"]));
+    localStorage.setItem = () => {
+      throw new DOMException("vol", "QuotaExceededError");
+    };
+    expect(loadProjectPriorities()).toEqual({ "acme/api": "hoog" });
+    expect(localStorage.getItem("pr-cockpit.favorites")).not.toBeNull();
+  });
+
   it("kapotte oude favorieten tellen als geen favorieten en verdwijnen", () => {
     localStorage.setItem("pr-cockpit.favorites", "{niet json");
     expect(loadProjectPriorities()).toEqual({});
