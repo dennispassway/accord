@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.16.0](https://github.com/dennispassway/accord/compare/v1.15.1...v1.16.0) (2026-12-02)
+
+
+### Nieuw
+
+* **prs:** favorieten worden projectniveaus Hoog, Normaal en Laag ([ef0394b](https://github.com/dennispassway/accord/commit/ef0394ba73456438a16b236cab8cae47cc3d1398))
+* **prs:** projectniveau als balkjes in de lijst en chip in ⌘5 ([6f0c905](https://github.com/dennispassway/accord/commit/6f0c905f8929a05fc921c87a48cdf676f53f3958))
+* **prs:** projectniveau zichtbaar in de lijst ([93f9ebd](https://github.com/dennispassway/accord/commit/93f9ebd5bf4996de918faa4a981b857ed9f2a851))
+* **prs:** projectprioriteit als niveau in de triage- en projectsortering ([3d7d415](https://github.com/dennispassway/accord/commit/3d7d415d52798da00b8d3cd3f60a308fb8cd1314))
+* **prs:** projectprioriteit Hoog, Normaal en Laag in plaats van favorieten ([9fcf2b5](https://github.com/dennispassway/accord/commit/9fcf2b5b7b12dde2e3abeba6a4f6e0282ecf7798))
+
+
+### Opgelost
+
+* **prs:** keep priority controls usable when storage is full ([a59a017](https://github.com/dennispassway/accord/commit/a59a017f63b98f5010fdfd4163efd4e8e91a8b20))
+* **prs:** projectprioriteit na review vereenvoudigd en migratie crashvrij ([3ae8fcf](https://github.com/dennispassway/accord/commit/3ae8fcf601532c1ff1482d0a4551ec34ab1ec6fd))
+* **prs:** projectprioriteit na review vereenvoudigd en migratie crashvrij ([147dfd5](https://github.com/dennispassway/accord/commit/147dfd51e258e951c9b2d7a00e17f606104436e2))
+
 ## [1.15.1](https://github.com/dennispassway/accord/compare/v1.15.0...v1.15.1) (2026-11-12)
 
 
