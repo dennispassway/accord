@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.17.0](https://github.com/dennispassway/accord/compare/v1.16.0...v1.17.0) (2026-12-22)
+
+
+### Nieuw
+
+* **prs:** triage houdt je plek vast en uitstellen is terug te draaien ([d0db10a](https://github.com/dennispassway/accord/commit/d0db10a09e58294d97914471e013027c98af090b))
+* **prs:** triage houdt je plek vast en uitstellen is terug te draaien ([6879bca](https://github.com/dennispassway/accord/commit/6879bca74de4b4931a2f777565adc4e4fcf98c4d))
+
+
+### Opgelost
+
+* **deps:** 9 npm-pakketten naar latest, zod-kwetsbaarheid opgelost ([6b3f8e2](https://github.com/dennispassway/accord/commit/6b3f8e20e05cbe197d98fe26d9630fec60ea4d84))
+* **prs:** titel blijft leesbaar naast labels in de lijst ([0e42ff3](https://github.com/dennispassway/accord/commit/0e42ff320b8d65723f46101b31fbf00f1e3380a2))
+
 ## [1.16.0](https://github.com/dennispassway/accord/compare/v1.15.1...v1.16.0) (2026-12-02)
 
 
