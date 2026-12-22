@@ -4,11 +4,7 @@ import { type ProjectPriority, priorityRank } from "./projectPriority";
 import { type PrStatus, type PrStatusKey, prStatus } from "./rank";
 
 export type SortMode =
-  | "triage"
-  | "bijgewerkt"
-  | "oudste"
-  | "omvang"
-  | "project";
+  "triage" | "bijgewerkt" | "oudste" | "omvang" | "project";
 
 export interface SortCtx {
   /** Draait er nu een agent-run op deze PR? */
