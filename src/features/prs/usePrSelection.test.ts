@@ -3,7 +3,12 @@ import type { PullRequest } from "../../lib/github/domain";
 import { toPrNumber, toRepoId } from "../../lib/github/domain";
 import { computeStackInfo } from "../../lib/github/stacks";
 import type { SelectionState } from "./usePrSelection";
-import { applySelection, buildStackChain } from "./usePrSelection";
+import {
+  applySelection,
+  buildStackChain,
+  neighbourKey,
+  stepKey,
+} from "./usePrSelection";
 
 function pr(overrides: {
   number: number;
@@ -226,5 +231,44 @@ describe("applySelection", () => {
       anchorKey: "c",
       focusKey: "c",
     });
+  });
+});
+
+describe("stepKey", () => {
+  const order = ["a", "b", "c", "d"];
+
+  it("pakt de buur in de gevraagde richting", () => {
+    expect(stepKey(order, "b", 1, new Set(order))).toBe("c");
+    expect(stepKey(order, "b", -1, new Set(order))).toBe("a");
+  });
+
+  it("slaat rijen over die niet meer zichtbaar zijn", () => {
+    expect(stepKey(order, "a", 1, new Set(["a", "d"]))).toBe("d");
+  });
+
+  it("geeft null aan het eind en bij een onbekende key", () => {
+    expect(stepKey(order, "d", 1, new Set(order))).toBeNull();
+    expect(stepKey(order, "a", -1, new Set(order))).toBeNull();
+    expect(stepKey(order, "x", 1, new Set(order))).toBeNull();
+  });
+});
+
+describe("neighbourKey (selectie na een verdwenen rij)", () => {
+  const order = ["a", "b", "c", "d"];
+
+  it("schuift door naar de volgende, niet terug naar de eerste rij", () => {
+    expect(neighbourKey(order, "c", new Set(["a", "b", "d"]))).toBe("d");
+  });
+
+  it("valt aan het eind terug op de vorige", () => {
+    expect(neighbourKey(order, "d", new Set(["a", "b", "c"]))).toBe("c");
+  });
+
+  it("slaat een hele weggesnoozede selectie over", () => {
+    expect(neighbourKey(order, "b", new Set(["a", "d"]))).toBe("d");
+  });
+
+  it("geeft null als er niets overblijft", () => {
+    expect(neighbourKey(order, "a", new Set())).toBeNull();
   });
 });

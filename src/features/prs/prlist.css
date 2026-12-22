@@ -294,9 +294,12 @@ li:first-child > .pl-group-header {
   color: var(--text-3);
 }
 
+/* De titel krimpt eerst (vandaar de hoge shrink), maar niet verder dan de helft
+   van de cel; daarna geven de labels ernaast toe. Zonder die ondergrens drukte
+   een label op een smal venster de titel weg en liep het over de statuskolom. */
 .pl-title {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 99999 auto;
+  min-width: 50%;
   font: 500 13px / 1 var(--font);
   letter-spacing: -0.01em;
   color: var(--text-1);
@@ -505,7 +508,10 @@ li:first-child > .pl-group-header {
 }
 
 .verdict-badge {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 2px 6px;
   border-radius: 999px;
   font: 500 10px / 1 var(--mono);

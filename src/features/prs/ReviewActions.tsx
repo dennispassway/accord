@@ -90,6 +90,8 @@ interface ReviewActionsProps {
   ) => Promise<void>;
   /** Uit als een sheet of menu open staat: dan mag A niet goedkeuren. */
   shortcutsEnabled: boolean;
+  /** De selectie sprong net vanzelf naar deze PR, zie MergeSection. */
+  settling: boolean;
 }
 
 /**
@@ -101,6 +103,7 @@ export function ReviewActions({
   pr,
   onSubmitReview,
   shortcutsEnabled,
+  settling,
 }: ReviewActionsProps) {
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
@@ -117,7 +120,7 @@ export function ReviewActions({
 
   const submit = useCallback(
     (event: ReviewEvent) => {
-      if (busy || submittingRef.current) return;
+      if (busy || settling || submittingRef.current) return;
       const enabled =
         event === "APPROVE"
           ? buttons.approveEnabled
@@ -136,7 +139,7 @@ export function ReviewActions({
           setBusy(false);
         });
     },
-    [pr, body, busy, buttons, onSubmitReview],
+    [pr, body, busy, settling, buttons, onSubmitReview],
   );
 
   useEffect(() => {

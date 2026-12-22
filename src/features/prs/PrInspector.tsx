@@ -8,7 +8,7 @@ import { type DiffViewMode, loadDiffView, saveDiffView } from "./cockpitPrefs";
 import { DiffView } from "./DiffView";
 import { groupThreadsByFile } from "./diffModel";
 import { FinishReview } from "./FinishReview";
-import { CloseIcon, ExternalLinkIcon } from "./icons";
+import { ChevronIcon, CloseIcon, ExternalLinkIcon } from "./icons";
 import "./inspector.css";
 import type { DraftActions } from "./DraftComposer";
 import { PrDescription } from "./PrDescription";
@@ -39,6 +39,9 @@ interface PrInspectorProps {
   onSubmitReview: (event: ReviewEvent, body: string) => Promise<void>;
   /** Verstuurt één opmerking los als eigen review, verankerd op `commitOid`. */
   onSubmitThread: (thread: DraftThread, commitOid: string) => Promise<void>;
+  /** Naar de vorige/volgende PR in de lijst; afwezig aan het begin en eind. */
+  onPrevious?: () => void;
+  onNext?: () => void;
 }
 
 /** Zelfde scrim/sheet-patroon als SettingsSheet, maar breder en met eigen
@@ -51,6 +54,8 @@ export function PrInspector({
   onFixComments,
   onSubmitReview,
   onSubmitThread,
+  onPrevious,
+  onNext,
 }: PrInspectorProps) {
   const [mode, setMode] = useState<DiffViewMode>(loadDiffView);
   const conversationRef = useRef<HTMLElement>(null);
@@ -112,6 +117,7 @@ export function PrInspector({
   // opnieuw renderen.
   const drafts = useRef(new Map<string, string>());
   const sending = useRef(new Map<string, Promise<string | null>>());
+  const summaries = useRef(new Map<string, string>());
 
   // Het detailpaneel kent de diff niet: meld hem wat buiten de diff valt, zodat
   // ook daar gewaarschuwd kan worden voor een review die GitHub kan weigeren.
@@ -168,6 +174,28 @@ export function PrInspector({
       />
       <div className="inspector-sheet">
         <div className="inspector-head">
+          <div className="inspector-step">
+            <button
+              type="button"
+              className="inspector-close"
+              title="Vorige PR (K)"
+              aria-label="Vorige PR"
+              disabled={onPrevious == null}
+              onClick={onPrevious}
+            >
+              <ChevronIcon className="inspector-step-up" />
+            </button>
+            <button
+              type="button"
+              className="inspector-close"
+              title="Volgende PR (J)"
+              aria-label="Volgende PR"
+              disabled={onNext == null}
+              onClick={onNext}
+            >
+              <ChevronIcon className="inspector-step-down" />
+            </button>
+          </div>
           <span className="inspector-head-title">{pr.title}</span>
           <span className="inspector-head-slug mono">
             {pr.repoId} #{pr.number}
@@ -190,6 +218,13 @@ export function PrInspector({
             outsideDiff={outsideDiff}
             staleDrafts={status === "ready" ? staleDrafts : new Set<string>()}
             authoredByMe={pr.authoredByMe}
+            initialBody={summaries.current.get(prKey) ?? ""}
+            onBodyChange={(body) => summaries.current.set(prKey, body)}
+            onSent={(body) => {
+              // Een nieuwere tekst op dezelfde PR blijft staan.
+              if (summaries.current.get(prKey) === body)
+                summaries.current.delete(prKey);
+            }}
             onRemoveDraft={draftActions.onRemove}
             onDiscard={() => reviewDraftStore.clear(prKey)}
             onSubmit={onSubmitReview}
@@ -229,7 +264,8 @@ export function PrInspector({
             <CloseIcon />
           </button>
         </div>
-        <div className="inspector-body">
+        {/* key: een volgende PR begint bovenaan, niet op de oude scrollstand. */}
+        <div className="inspector-body" key={prKey}>
           {status === "loading" && (
             <div className="inspector-empty">
               <p>Diff en reacties ophalen…</p>

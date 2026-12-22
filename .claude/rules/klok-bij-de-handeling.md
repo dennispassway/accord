@@ -18,8 +18,6 @@ toekomst lag kan bij de klik verstreken zijn.
 - **Zet `now` niet in de deps van een effect alleen om hem in een listener te lezen.** Dan
   hangt het effect elke minuut zijn listener opnieuw op en rekent de listener nog steeds
   met de oude tick. Lees de klok in de listener zelf.
-- **Nog open:** de toast in `handleSnooze` (`Cockpit.tsx`) formatteert zijn label met
-  `formatSnoozeUntil(untilIso, now)`. Reken dat na voor je die functie aanraakt.
 
 De pure functies in `snooze.ts` krijgen `now` als parameter en zijn dus te testen; de
 fout zit bij de aanroeper, die de verkeerde klok meegeeft.

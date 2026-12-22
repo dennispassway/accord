@@ -8,6 +8,7 @@ import {
   loadSnoozes,
   nextMondayAt9,
   pruneSnoozes,
+  revertSnooze,
   type SnoozeEntry,
   saveSnoozes,
   toAmsterdamLocal,
@@ -350,5 +351,29 @@ describe("isPastOrNow", () => {
     expect(
       isPastOrNow(toAmsterdamLocal(new Date("2026-08-01T13:00:00.000Z")), now),
     ).toBe(false);
+  });
+});
+
+describe("revertSnooze", () => {
+  const entry = (until: string): SnoozeEntry => ({
+    until,
+    updatedAt: "2026-07-01T09:00:00Z",
+    sectionKey: "review",
+  });
+  const old = entry("2026-07-06T07:00:00Z");
+  const a = entry("2026-07-02T07:00:00Z");
+  const b = entry("2026-07-02T07:00:00Z");
+
+  it("haalt een nieuwe snooze weg en zet een eerdere terug", () => {
+    expect(revertSnooze({ a, b }, { a, b }, { b: old })).toEqual({ b: old });
+  });
+
+  it("laat een PR met rust die daarna opnieuw gesnoozed is", () => {
+    const later = entry("2026-07-09T07:00:00Z");
+    expect(revertSnooze({ a, b: later }, { a, b }, {})).toEqual({ b: later });
+  });
+
+  it("brengt een snooze die al opgeheven is niet terug", () => {
+    expect(revertSnooze({}, { a }, { a: old })).toEqual({});
   });
 });

@@ -656,7 +656,26 @@
   cursor: pointer;
 }
 
-.inspector-close:hover {
+.inspector-close:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.inspector-step {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 3px;
+}
+
+.inspector-step-up {
+  transform: rotate(-90deg);
+}
+
+.inspector-step-down {
+  transform: rotate(90deg);
+}
+
+.inspector-close:hover:not(:disabled) {
   background: var(--fill-2);
   color: var(--text-1);
 }

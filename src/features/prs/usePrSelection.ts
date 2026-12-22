@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PullRequest } from "../../lib/github/domain";
 import type { PrStackInfo } from "../../lib/github/stacks";
 import { computeStackInfo } from "../../lib/github/stacks";
@@ -77,6 +77,34 @@ export function applySelection(
   };
 }
 
+/** Eerste nog zichtbare key vanaf `fromKey` in de richting `delta`. */
+export function stepKey(
+  order: readonly string[],
+  fromKey: string,
+  delta: 1 | -1,
+  visible: ReadonlySet<string>,
+): string | null {
+  const from = order.indexOf(fromKey);
+  if (from < 0) return null;
+  for (let i = from + delta; i >= 0 && i < order.length; i += delta) {
+    const key = order[i];
+    if (key != null && visible.has(key)) return key;
+  }
+  return null;
+}
+
+/** Wie de selectie overneemt als `goneKey` verdwijnt (gemerged, gesnoozed):
+ * de volgende rij, en aan het eind de vorige. */
+export function neighbourKey(
+  order: readonly string[],
+  goneKey: string,
+  visible: ReadonlySet<string>,
+): string | null {
+  return (
+    stepKey(order, goneKey, 1, visible) ?? stepKey(order, goneKey, -1, visible)
+  );
+}
+
 /**
  * De hele stapel waar `pr` in zit, root-first en per tak diep-eerst (dus de
  * mergevolgorde). Bevat ook de PR's ná `pr`, zodat het detailpaneel de stapel
@@ -109,13 +137,19 @@ export function buildStackChain(
 
 /**
  * Filtert de zichtbare PR's op de zoekopdracht, houdt een geldige (multi-)
- * selectie bij (valt terug op de eerste zichtbare PR) en berekent de
- * stack-chain voor het detailpaneel.
+ * selectie bij en berekent de stack-chain voor het detailpaneel. Verdwijnt de
+ * geselecteerde PR, dan schuift de selectie door naar zijn buur; na een ander
+ * filter (`scope`) begint ze bovenaan.
  */
 export function usePrSelection(
   prs: PullRequest[],
   visiblePrs: PullRequest[],
   search: string,
+  /** Alles wat bepaalt wélke PR's in de lijst mogen staan (zoekterm, repo,
+   * persoon): een buur uit een andere scope zegt niets. */
+  scope: string,
+  /** De selectie verschoof vanzelf omdat haar PR uit de lijst verdween. */
+  onAutoSelect: (key: string) => void,
 ) {
   const [selection, setSelection] = useState<SelectionState>({
     keys: new Set(),
@@ -141,14 +175,34 @@ export function usePrSelection(
   const selectedPr =
     selectedIndex >= 0 ? filteredPrs[selectedIndex] : undefined;
 
-  // Keep a valid selection: pick the first visible PR when nothing (or a
-  // now-filtered-out PR) is selected.
+  /** De volgorde waarin de selectie voor het laatst geldig was. */
+  const lastOrderRef = useRef<{ scope: string; keys: string[] } | null>(null);
+  /** De volgorde van vlak vóór een eigen actie op `key`, zie holdPlace. */
+  const heldRef = useRef<{ key: string; keys: string[] } | null>(null);
+  const orderedKeysRef = useRef(orderedKeys);
+  orderedKeysRef.current = orderedKeys;
+
   useEffect(() => {
-    if (selectedIndex < 0 && filteredPrs.length > 0) {
-      const key = keyOfPr(filteredPrs[0] as PullRequest);
-      setSelection({ keys: new Set([key]), anchorKey: key, focusKey: key });
+    if (selectedIndex >= 0) {
+      lastOrderRef.current = { scope, keys: orderedKeys };
+      return;
     }
-  }, [selectedIndex, filteredPrs]);
+    const gone = selection.focusKey;
+    const last = lastOrderRef.current;
+    const held = heldRef.current;
+    const visible = new Set(orderedKeys);
+    let key: string | null = null;
+    if (gone != null && last?.scope === scope) {
+      // Eerst de onthouden plek: na A en dan M ga je verder waar je was.
+      if (held?.key === gone) key = neighbourKey(held.keys, gone, visible);
+      key ??= neighbourKey(last.keys, gone, visible);
+    }
+    key ??= orderedKeys[0] ?? null;
+    if (key == null) return;
+    setSelection({ keys: new Set([key]), anchorKey: key, focusKey: key });
+    // Niet bij de eerste selectie, wel als een cmd-klik de laatste rij uitzette.
+    if (last != null) onAutoSelect(key);
+  }, [selectedIndex, orderedKeys, scope, selection.focusKey, onAutoSelect]);
 
   // Snoei keys uit de multi-selectie die niet meer zichtbaar zijn.
   useEffect(() => {
@@ -171,10 +225,12 @@ export function usePrSelection(
   );
 
   function setSelectedKey(key: string) {
+    heldRef.current = null;
     setSelection({ keys: new Set([key]), anchorKey: key, focusKey: key });
   }
 
   function select(key: string, mods: { meta: boolean; shift: boolean }) {
+    heldRef.current = null;
     setSelection((current) => applySelection(orderedKeys, current, key, mods));
   }
 
@@ -187,15 +243,36 @@ export function usePrSelection(
     });
   }
 
-  /** Pijltjes: verplaats de focus; met shift breidt het bereik vanaf de anchor uit. */
-  function moveSelection(delta: number, extend = false) {
-    if (filteredPrs.length === 0) return;
-    const nextIndex = Math.min(
-      Math.max(selectedIndex + delta, 0),
-      filteredPrs.length - 1,
+  /** Onthoudt de plek van `key` vlak voor een eigen actie die hem naar een
+   * andere sectie verhuist (goedkeuren, een review starten). De selectie blijft
+   * op de PR, zodat M na A dezelfde PR merget, maar de volgende stap gaat
+   * verder in de rij waar je mee bezig was. */
+  const holdPlace = useCallback((key: string) => {
+    if (heldRef.current?.key === key) return;
+    heldRef.current = { key, keys: orderedKeysRef.current };
+  }, []);
+
+  function adjacentKey(delta: 1 | -1): string | null {
+    const focus = selection.focusKey;
+    if (focus == null) return orderedKeys[0] ?? null;
+    const visible = new Set(orderedKeys);
+    const held = heldRef.current;
+    return (
+      (held?.key === focus
+        ? stepKey(held.keys, focus, delta, visible)
+        : null) ?? stepKey(orderedKeys, focus, delta, visible)
     );
-    const next = filteredPrs[nextIndex];
-    if (next) select(keyOfPr(next), { meta: false, shift: extend });
+  }
+
+  /** Pijltjes: verplaats de focus; met shift breidt het bereik vanaf de anchor uit. */
+  function moveSelection(delta: 1 | -1, extend = false) {
+    const focus = selection.focusKey;
+    // Een bereik loopt over de rijen zoals ze nu staan, niet via holdPlace.
+    const next =
+      (extend && focus != null
+        ? stepKey(orderedKeys, focus, delta, new Set(orderedKeys))
+        : adjacentKey(delta)) ?? focus;
+    if (next != null) select(next, { meta: false, shift: extend });
   }
 
   /** cmd+A: selecteer alle zichtbare PR's; focus en anchor blijven staan. */
@@ -221,5 +298,7 @@ export function usePrSelection(
     stackInfoByKey,
     stackChain,
     moveSelection,
+    adjacentKey,
+    holdPlace,
   };
 }

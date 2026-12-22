@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PullRequest } from "../../lib/github/domain";
@@ -133,5 +134,39 @@ describe("PrList projectprioriteit", () => {
     ]);
     expect(html).toContain("pl-group-header");
     expect(html).not.toContain("priority-chip");
+  });
+});
+
+describe("PrList lege staat", () => {
+  const empty = (props: Partial<ComponentProps<typeof PrList>>) =>
+    renderToStaticMarkup(
+      <PrList
+        sections={[]}
+        stackInfoByKey={new Map()}
+        selectedKey={null}
+        selectedKeys={new Set()}
+        onSelect={() => {}}
+        onRowDoubleClick={() => {}}
+        onContextMenu={() => {}}
+        showRepoMeta
+        runningPrKeys={new Set()}
+        hasActiveFilter={false}
+        laterCollapsed={false}
+        onToggleLater={() => {}}
+        priorities={{}}
+        {...props}
+      />,
+    );
+
+  it("biedt bij een actief filter een knop die eruit helpt", () => {
+    const html = empty({
+      hasActiveFilter: true,
+      emptyAction: { label: "Filters wissen", onSelect: () => {} },
+    });
+    expect(html).toMatch(/<button[^>]*>Filters wissen<\/button>/);
+  });
+
+  it("toont zonder filter geen knop", () => {
+    expect(empty({})).not.toContain("<button");
   });
 });

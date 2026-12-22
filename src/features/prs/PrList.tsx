@@ -71,6 +71,8 @@ interface PrListProps {
   runningPrKeys: Set<string>;
   /** Een zoekopdracht of persoonfilter beperkt de lijst: andere lege staat. */
   hasActiveFilter: boolean;
+  /** De uitweg uit een lijst die door filters leeg is. */
+  emptyAction?: { label: string; onSelect: () => void };
   /** Until-instant (ISO) van een gesnoozede PR; alleen relevant voor rijen in
    * de sectie "later". */
   snoozeUntilOf?: (pr: PullRequest) => string | undefined;
@@ -127,6 +129,7 @@ export function PrList({
   showRepoMeta,
   runningPrKeys,
   hasActiveFilter,
+  emptyAction,
   snoozeUntilOf,
   laterCollapsed,
   onToggleLater,
@@ -189,6 +192,11 @@ export function PrList({
         {hasActiveFilter
           ? "Geen PR's voor deze zoekopdracht of dit filter"
           : "Niets te reviewen"}
+        {emptyAction != null && (
+          <button type="button" onClick={emptyAction.onSelect}>
+            {emptyAction.label}
+          </button>
+        )}
       </div>
     );
   }

@@ -15,6 +15,7 @@ import {
   shouldRetryRefresh,
   submitSingleThread,
   submitWithDrafts,
+  withReviewed,
 } from "./usePrs";
 
 function pr(overrides: Partial<PullRequest> = {}): PullRequest {
@@ -499,5 +500,24 @@ describe("submitSingleThread", () => {
     await expect(
       submitSingleThread("a/x#3", thread, "c1", async () => {}),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("withReviewed", () => {
+  const other = pr({ id: "a", number: toPrNumber(1) });
+  const reviewed = pr({ id: "b", number: toPrNumber(2) });
+
+  it("houdt een net beoordeelde PR vast die GitHub niet meer teruggeeft", () => {
+    expect(withReviewed([other], reviewed)).toEqual([other, reviewed]);
+  });
+
+  it("laat de versie van GitHub winnen zolang die er is", () => {
+    const fresh = { ...reviewed, title: "vers" };
+    expect(withReviewed([other, fresh], reviewed)).toEqual([other, fresh]);
+  });
+
+  it("verwart hetzelfde nummer in een andere repo niet", () => {
+    const elsewhere = { ...reviewed, repoId: toRepoId("acme/elders") };
+    expect(withReviewed([elsewhere], reviewed)).toEqual([elsewhere, reviewed]);
   });
 });

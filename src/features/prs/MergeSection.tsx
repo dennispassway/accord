@@ -45,6 +45,9 @@ interface MergeSectionProps {
   onMergePr: (pr: PullRequest, method: MergeMethod) => Promise<void>;
   /** Uit als een sheet of menu open staat: dan mogen M/⌘⏎ niet mergen. */
   shortcutsEnabled: boolean;
+  /** De selectie sprong net vanzelf naar deze PR (Cockpit, SETTLE_MS): een
+   * tweede M of klik gold nog de vorige en mag deze niet mergen. */
+  settling: boolean;
   /** "secondary" tekent de mergeknop in de secundaire stijl, voor als
    * ReviewActions de primaire actie is (U1: review gevraagd van jou). M en
    * het methodemenu blijven ongewijzigd werken. Default "primary". */
@@ -62,6 +65,7 @@ export function MergeSection({
   risk,
   onMergePr,
   shortcutsEnabled,
+  settling,
   variant = "primary",
 }: MergeSectionProps) {
   const { grantOverride } = useRisk();
@@ -113,17 +117,18 @@ export function MergeSection({
   const canMerge = reasons.length === 0;
 
   const merge = useCallback(() => {
-    if (!canMerge || busy) return;
+    if (!canMerge || busy || settling) return;
     setBusy(true);
     setError(null);
     onMergePr(pr, method)
       .catch((err: unknown) => setError((err as Error).message))
       .finally(() => setBusy(false));
-  }, [pr, method, busy, canMerge, onMergePr]);
+  }, [pr, method, busy, settling, canMerge, onMergePr]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (!shortcutsEnabled) return;
+      // Een ingehouden toets zou na elke merge de volgende PR pakken.
+      if (!shortcutsEnabled || event.repeat) return;
       // B5: het eigen methodemenu (menuOpen) of het agent-modusmenu in
       // AgentActionButton staat open; beide renderen dezelfde overlay-klasse, dus
       // deze live DOM-check (i.p.v. alleen `menuOpen`) dekt ook dat laatste

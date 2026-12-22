@@ -18,8 +18,10 @@ import { Checklist } from "./Checklist";
 import "./detail.css";
 import { formatAmsterdam, formatRelative, formatSnoozeUntil } from "./format";
 import {
+  ClockIcon,
   ConceptIcon,
   ExternalLinkIcon,
+  EyeIcon,
   SettingsIcon,
   StackIcon,
 } from "./icons";
@@ -150,6 +152,10 @@ interface DetailPanelProps {
   onOpenInspector: (tab: InspectorSection) => void;
   /** Uit als een sheet of menu open staat: dan mogen M/R/⌘⏎ niet triggeren. */
   shortcutsEnabled: boolean;
+  /** Kort waar nadat de selectie vanzelf doorschoof, zie MergeSection. */
+  settling: boolean;
+  /** Zet deze PR op Later, of haalt hem terug als hij daar al staat. */
+  onToggleLater: (pr: PullRequest) => void;
   /** Opent de instellingensheet. Ontbreekt dit, dan is het tandwiel decoratief. */
   onOpenSettings?: () => void;
   /** Aantal geselecteerde rijen bij een multi-selectie (Cockpit's "N
@@ -185,6 +191,8 @@ export function DetailPanel({
   onSelectPr = () => {},
   onOpenInspector,
   shortcutsEnabled,
+  settling,
+  onToggleLater,
   onOpenSettings,
   selectedCount,
   onToggleAutoRebase,
@@ -241,10 +249,11 @@ export function DetailPanel({
 
   const totalLines = pr.additions + pr.deletions;
   const reviewRequestedFromMe = pr.reviewRequestedFromMe && !pr.authoredByMe;
+  const multiSelected = selectedCount != null && selectedCount > 1;
 
   return (
     <aside className="detail-panel">
-      {selectedCount != null && selectedCount > 1 && (
+      {multiSelected && (
         <p className="detail-multi-select-note">
           {selectedCount} geselecteerd. De acties hieronder gelden alleen voor #
           {pr.number}; gebruik het rechtsklikmenu voor bulk.
@@ -428,6 +437,7 @@ export function DetailPanel({
             pr={pr}
             onSubmitReview={onSubmitReview}
             shortcutsEnabled={shortcutsEnabled}
+            settling={settling}
           />
         )}
         <MergeSection
@@ -437,16 +447,44 @@ export function DetailPanel({
           risk={riskGate}
           onMergePr={onMergePr}
           shortcutsEnabled={shortcutsEnabled}
+          settling={settling}
           variant={reviewRequestedFromMe ? "secondary" : "primary"}
         />
-        <button
-          type="button"
-          className="detail-github-button"
-          onClick={() => void openUrl(pr.url)}
-        >
-          <ExternalLinkIcon /> Open op GitHub
-          <span className="detail-github-kbd mono">⏎</span>
-        </button>
+        <div className="detail-quick">
+          <button
+            type="button"
+            className="detail-quick-button"
+            title="Diff en reacties bekijken"
+            onClick={() => onOpenInspector("diff")}
+          >
+            <EyeIcon size={14} /> Diff
+            <span className="detail-quick-kbd mono">D</span>
+          </button>
+          <button
+            type="button"
+            className="detail-quick-button"
+            title={
+              snoozeUntil == null
+                ? "Uit de lijst tot morgen 09:00; rechtsklik op de rij voor een ander moment"
+                : "Meteen terug in de lijst"
+            }
+            onClick={() => onToggleLater(pr)}
+          >
+            <ClockIcon size={14} />
+            {snoozeUntil == null ? "Later" : "Terughalen"}
+            {/* Bij een multiselectie geldt L voor alle rijen, deze knop niet. */}
+            {!multiSelected && <span className="detail-quick-kbd mono">L</span>}
+          </button>
+          <button
+            type="button"
+            className="detail-quick-button"
+            title="Openen op GitHub"
+            onClick={() => void openUrl(pr.url)}
+          >
+            <ExternalLinkIcon /> GitHub
+            <span className="detail-quick-kbd mono">⏎</span>
+          </button>
+        </div>
       </div>
     </aside>
   );
