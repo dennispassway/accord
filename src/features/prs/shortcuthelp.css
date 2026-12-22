@@ -16,8 +16,8 @@
   left: 50%;
   transform: translate(-50%, -50%);
   z-index: 60;
-  min-width: 260px;
-  padding: 12px;
+  width: min(720px, calc(100vw - 48px));
+  padding: 16px;
   border-radius: 11px;
   background: var(--menu);
   box-shadow:
@@ -32,7 +32,30 @@
   font-weight: 600;
 }
 
+/* Kolommen in plaats van een grid: de groepen zijn ongelijk lang. */
+.shortcut-help-groups {
+  columns: 2;
+  column-gap: 28px;
+}
+
+.shortcut-help-groups section {
+  break-inside: avoid;
+  padding-bottom: 12px;
+}
+
+.shortcut-help-heading {
+  margin: 0;
+  padding: 4px;
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
 .shortcut-help-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -49,7 +72,7 @@
 }
 
 .shortcut-help-keys {
-  flex: 0 0 76px;
+  flex: 0 0 88px;
   color: var(--text-3);
   font-size: 11px;
 }

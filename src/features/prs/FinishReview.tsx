@@ -30,6 +30,13 @@ interface FinishReviewProps {
   staleDrafts: ReadonlySet<string>;
   /** Op een eigen PR kan alleen gereageerd worden (reviewBlockedReason). */
   authoredByMe: boolean;
+  /** Samenvatting die de eigenaar bewaart: dit exemplaar hangt aan één PR en
+   * verdwijnt zodra je in de inspector doorbladert. */
+  initialBody: string;
+  onBodyChange: (body: string) => void;
+  /** De review met deze samenvatting is geplaatst, ook als dit exemplaar
+   * intussen weg is. */
+  onSent: (body: string) => void;
   onRemoveDraft: (id: string) => void;
   /** Wist alle concepten van deze PR. */
   onDiscard: () => void;
@@ -48,6 +55,9 @@ export function FinishReview({
   outsideDiff,
   staleDrafts,
   authoredByMe,
+  initialBody,
+  onBodyChange,
+  onSent,
   onRemoveDraft,
   onDiscard,
   onSubmit,
@@ -55,7 +65,11 @@ export function FinishReview({
 }: FinishReviewProps) {
   const [open, setOpen] = useState(false);
   const [event, setEvent] = useState<ReviewEvent>("COMMENT");
-  const [body, setBody] = useState("");
+  const [body, setBodyState] = useState(initialBody);
+  function setBody(next: string) {
+    setBodyState(next);
+    onBodyChange(next);
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
@@ -111,6 +125,7 @@ export function FinishReview({
       submittingRef.current = false;
       setBusy(false);
     }
+    onSent(body);
     if (!mounted.current) return;
     setBody("");
     setEvent("COMMENT");

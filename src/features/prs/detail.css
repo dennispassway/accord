@@ -472,26 +472,38 @@
   gap: 7px;
 }
 
-.detail-github-button {
+/* Altijd dezelfde drie, ongeacht de staat van de PR: bekijken, uitstellen,
+   naar GitHub. */
+.detail-quick {
+  display: flex;
+  gap: 2px;
+  margin: 0 -6px;
+}
+
+.detail-quick-button {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 7px;
-  height: 26px;
-  padding: 0;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 6px;
   border: 0;
+  border-radius: var(--r-2);
   background: none;
   color: var(--text-2);
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.detail-github-button:hover {
+.detail-quick-button:hover {
+  background: var(--fill-1);
   color: var(--text-1);
 }
 
-.detail-github-kbd {
+.detail-quick-kbd {
   font-family: var(--mono);
   font-size: 10.5px;
   font-weight: 500;
@@ -744,11 +756,14 @@
 
 .detail-review-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
 }
 
 .detail-review-button {
-  flex: 1;
+  flex: 1 1 auto;
+  padding: 0 6px;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   justify-content: center;

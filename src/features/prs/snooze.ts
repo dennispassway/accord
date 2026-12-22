@@ -136,6 +136,23 @@ export function pruneSnoozes(
   return removed ? out : store;
 }
 
+/** Draait één snooze-actie terug naar `before`. Een PR die sindsdien opnieuw
+ * gesnoozed of teruggehaald is, blijft zoals hij nu staat. */
+export function revertSnooze(
+  current: SnoozeStore,
+  written: SnoozeStore,
+  before: SnoozeStore,
+): SnoozeStore {
+  const next = { ...current };
+  for (const [key, entry] of Object.entries(written)) {
+    if (current[key] !== entry) continue;
+    const previous = before[key];
+    if (previous == null) delete next[key];
+    else next[key] = previous;
+  }
+  return next;
+}
+
 /** Amsterdamse wall-clock offset (in minuten, UTC min lokale tijd) op een
  * gegeven instant: de DST-correcte manier om "morgen 09:00 Amsterdam" uit te
  * rekenen zonder een tijdzone-library. */

@@ -20,7 +20,7 @@ import {
   logSuppressedNotification,
   sendAppNotification,
 } from "../../lib/notify";
-import { modKey } from "../../lib/platform";
+import { mod, modKey } from "../../lib/platform";
 import { useSettings } from "../../lib/settings";
 import { useWindowFocused } from "../../lib/windowFocus";
 import { AgentLogPanel } from "../agents/AgentLogPanel";
@@ -66,6 +66,7 @@ import {
   isSnoozed,
   loadSnoozes,
   pruneSnoozes,
+  revertSnooze,
   type SnoozeStore,
   saveSnoozes,
   tomorrowAt9,
@@ -74,11 +75,17 @@ import type { SortCtx, SortMode } from "./sort";
 import { buildSections } from "./sort";
 import { Toast, useToast } from "./Toast";
 import { Toolbar } from "./Toolbar";
+import { hasUnsentText } from "./unsentText";
 import { usePanelWidths } from "./usePanelWidths";
 import { usePersonFilter } from "./usePersonFilter";
 import { useProjectPriorities } from "./useProjectPriorities";
-import { usePrSelection } from "./usePrSelection";
-import { shouldRefreshOnVisible, usePrs } from "./usePrs";
+import { matchesSearch, usePrSelection } from "./usePrSelection";
+import {
+  applyReviewOutcome,
+  shouldRefreshOnVisible,
+  usePrs,
+  withReviewed,
+} from "./usePrs";
 import { useTraySync } from "./useTraySync";
 import { visibleSectionsFor } from "./visibleSections";
 
@@ -104,6 +111,10 @@ const SORT_LABELS: Record<SortMode, string> = {
   omvang: "Omvang",
   project: "Project",
 };
+
+/** Zolang na een automatische selectiewissel negeren M, A en de mergeknop een
+ * tweede druk: die was nog voor de vorige PR bedoeld. */
+const SETTLE_MS = 1000;
 
 const REVIEW_TOAST: Record<ReviewEvent, (n: PullRequest["number"]) => string> =
   {
@@ -153,7 +164,7 @@ interface CockpitProps {
 }
 
 export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
-  const { toasts, showToast } = useToast();
+  const { toasts, showToast, dismissToast } = useToast();
   const { settings, update: updateSettings } = useSettings();
   const risk = useRiskApi(settings.riskPatterns);
   const windowFocused = useWindowFocused();
@@ -234,14 +245,22 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
     // op die PR zit te kijken; één toast plus één refresh maakt 'm zichtbaar
     // zonder een aparte polling-loop toe te voegen. Cancelled runs melden
     // zich hier bewust niet (die stopte je zelf al bewust).
-    const [, number] = prKey.split("#");
+    const [repoId, number] = prKey.split("#");
+    const label = `${repoId?.split("/")[1]} #${number}`;
     // U3: de toast noemt de modus die echt draaide in plaats van altijd
     // "Review", zodat een fix-, checks- of conflict-run herkenbaar is.
     showToast(
       status === "done"
-        ? `${MODE_LABEL[mode]} klaar: #${number}`
-        : `${MODE_LABEL[mode]} mislukt: #${number}`,
+        ? `${MODE_LABEL[mode]} klaar: ${label}`
+        : `${MODE_LABEL[mode]} mislukt: ${label}`,
       status === "done" ? "ok" : "fout",
+      // Een gemergede PR staat niet meer in de lijst: dan valt er niets te tonen.
+      prs.some((pr) => keyOfPr(pr) === prKey)
+        ? {
+            label: "Bekijk",
+            onSelect: () => selectFromNotificationRef.current(prKey),
+          }
+        : undefined,
     );
     // Comment-/fix-commit-aantallen komen pas via GitHub binnen (agentReviews
     // op de PR, ná de refresh hieronder) en zijn hier nog niet bekend: de
@@ -323,7 +342,12 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
     useState<StackRebaseStatus | null>(null);
   const { panels, resize, commit, reset } = usePanelWidths();
 
-  const prs = state.status === "ready" ? state.prs : [];
+  /** De PR waar de gebruiker net een review op gaf, zolang hij geselecteerd is. */
+  const [reviewed, setReviewed] = useState<PullRequest | null>(null);
+  const prs = useMemo(
+    () => (state.status === "ready" ? withReviewed(state.prs, reviewed) : []),
+    [state, reviewed],
+  );
   const groups = useMemo(() => groupByRepo(prs), [prs]);
   // Zonder geladen lijst lijkt elke run losgekoppeld; wacht dus op "ready".
   const runsWithoutPr = useMemo(
@@ -439,35 +463,78 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
     if (!canPruneSnoozes) return;
     setSnoozeStore((current) => pruneSnoozes(current, prs, sectionKeyOf, now));
   }, [prs, sectionKeyOf, now, canPruneSnoozes, setSnoozeStore]);
+  /** Beoordeeld, en niet van of aan de gebruiker: GitHub geeft hem niet meer
+   * terug, dus hij staat er alleen nog zolang hij geselecteerd is. */
+  const releasedKey =
+    reviewed != null && !reviewed.authoredByMe && !reviewed.assignedToMe
+      ? keyOfPr(reviewed)
+      : null;
+  const undoSnoozeRef = useRef<(() => void) | null>(null);
+  // De selectie-hook staat verderop en geeft elke render een nieuwe functie.
+  const setSelectedKeyRef = useRef((_prKey: string) => {});
+  const inspectorOpenRef = useRef(false);
+  /** Staat deze PR binnen het huidige filter en de zoekterm? */
+  const inViewRef = useRef<(prKey: string) => boolean>(() => false);
   const handleSnooze = useCallback(
-    (prsToSnooze: PullRequest[], until: Date) => {
+    (requested: PullRequest[], until: Date) => {
       const untilIso = until.toISOString();
-      setSnoozeStore((current) => {
-        const next = { ...current };
-        for (const pr of prsToSnooze) {
-          next[keyOfPr(pr)] = {
-            until: untilIso,
-            updatedAt: pr.updatedAt,
-            sectionKey: sectionKeyOf(pr),
-          };
-        }
-        return next;
-      });
-      const label = formatSnoozeUntil(untilIso, now);
-      const first = prsToSnooze[0];
-      if (prsToSnooze.length === 1 && first != null) {
-        showToast(`#${first.number} staat op Later tot ${label}`, "ok");
-      } else if (prsToSnooze.length > 1) {
+      const prsToSnooze = requested.filter((pr) => keyOfPr(pr) !== releasedKey);
+      const released = requested.find((pr) => keyOfPr(pr) === releasedKey);
+      if (released != null && prsToSnooze.length === 0) {
+        // Een snooze zou samen met de PR verdwijnen: zeg dat, en ga verder.
         showToast(
-          `${prsToSnooze.length} PR's staan op Later tot ${label}`,
-          "ok",
+          `#${released.number} wacht niet meer op jou en verdwijnt uit de lijst`,
         );
+        stepRef.current(1);
+        return;
       }
+      const written: SnoozeStore = {};
+      for (const pr of prsToSnooze) {
+        written[keyOfPr(pr)] = {
+          until: untilIso,
+          updatedAt: pr.updatedAt,
+          sectionKey: sectionKeyOf(pr),
+        };
+      }
+      setSnoozeStore((current) => ({ ...current, ...written }));
+      const first = prsToSnooze[0];
+      if (first == null) return;
+      const undo = () => {
+        if (undoSnoozeRef.current === undo) undoSnoozeRef.current = null;
+        dismissToast(toastId);
+        setSnoozeStore((current) =>
+          revertSnooze(current, written, snoozeStoreState),
+        );
+        // Een open inspector blijft op zijn eigen PR, met de tekst die er staat.
+        if (inspectorOpenRef.current) return;
+        const key = keyOfPr(first);
+        if (inViewRef.current(key)) setSelectedKeyRef.current(key);
+        cockpitRef.current?.focus();
+      };
+      undoSnoozeRef.current = undo;
+      const what =
+        prsToSnooze.length === 1
+          ? `#${first.number} staat`
+          : `${prsToSnooze.length} PR's staan`;
+      // Verse klok: de minuten-tick `now` kan net voor middernacht staan.
+      const toastId = showToast(
+        `${what} op Later tot ${formatSnoozeUntil(untilIso, new Date())}`,
+        "ok",
+        { label: `Ongedaan maken ${mod("Z")}`, onSelect: undo },
+      );
     },
-    [setSnoozeStore, sectionKeyOf, now, showToast],
+    [
+      setSnoozeStore,
+      snoozeStoreState,
+      sectionKeyOf,
+      showToast,
+      dismissToast,
+      releasedKey,
+    ],
   );
   const handleUnsnooze = useCallback(
     (prsToUnsnooze: PullRequest[]) => {
+      undoSnoozeRef.current = null;
       setSnoozeStore((current) => {
         const next = { ...current };
         for (const pr of prsToUnsnooze) delete next[keyOfPr(pr)];
@@ -481,6 +548,17 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
       }
     },
     [setSnoozeStore, showToast],
+  );
+  /** L en de knop in het detailpaneel: naar Later, of terug als alles daar al staat. */
+  const toggleLater = useCallback(
+    (prsToToggle: PullRequest[]) => {
+      if (prsToToggle.every((pr) => snoozeUntilOf(pr) != null)) {
+        handleUnsnooze(prsToToggle);
+      } else {
+        handleSnooze(prsToToggle, tomorrowAt9(new Date()));
+      }
+    },
+    [snoozeUntilOf, handleSnooze, handleUnsnooze],
   );
   const sections = useMemo(
     () => buildSections(personScopedPrs, sortMode, sortCtx, snoozeUntilOf),
@@ -507,6 +585,13 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
         .flatMap((section) => section.prs),
     [sections, laterCollapsed],
   );
+  /** De PR waar de selectie net vanzelf op belandde, zie SETTLE_MS. */
+  const [autoSelectedKey, setAutoSelectedKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (autoSelectedKey == null) return;
+    const timer = setTimeout(() => setAutoSelectedKey(null), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [autoSelectedKey]);
   const {
     filteredPrs,
     selectedKey,
@@ -520,7 +605,27 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
     stackInfoByKey,
     stackChain,
     moveSelection,
-  } = usePrSelection(prs, visiblePrs, search);
+    adjacentKey,
+    holdPlace,
+  } = usePrSelection(
+    prs,
+    visiblePrs,
+    search,
+    [selectedRepoId, personFilter.role, personFilter.login, search].join("\n"),
+    setAutoSelectedKey,
+  );
+  setSelectedKeyRef.current = setSelectedKey;
+  const selectionRef = useRef({ selected: selectedKey, auto: autoSelectedKey });
+  selectionRef.current = { selected: selectedKey, auto: autoSelectedKey };
+  useEffect(() => {
+    setReviewed((current) =>
+      current != null && keyOfPr(current) !== selectedKey ? null : current,
+    );
+  }, [selectedKey]);
+  inViewRef.current = (prKey) =>
+    personScopedPrs.some(
+      (pr) => keyOfPr(pr) === prKey && matchesSearch(pr, search),
+    );
   // Klik op een systeemnotificatie: venster naar voren (notify.ts) en de PR
   // selecteren, zichtbaar ongeacht het huidige repo-filter of zoekterm.
   // Eenmalige registratie via een ref, want setSelectedKey/setSearch/
@@ -542,6 +647,7 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
   };
   const selectFromNotificationRef = useRef((_prKey: string) => {});
   selectFromNotificationRef.current = (prKey: string) => {
+    if (keepsUnsentText()) return;
     setSelectedRepoId("all");
     setSearch("");
     selectAndReveal(prKey);
@@ -556,6 +662,22 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
   // sneltoetsen en de Escape-hiërarchie 'm niet als open behandelen (de
   // render-guard hierboven checkt dit al op beide velden).
   const inspectorOpen = inspector != null && selectedPr != null;
+  inspectorOpenRef.current = inspectorOpen;
+  /** True, met een melding, als een wissel getypte tekst zou weggooien. */
+  function keepsUnsentText(): boolean {
+    if (!inspectorOpen || !hasUnsentText(document)) return false;
+    showToast("Verstuur of wis eerst je openstaande tekst", "fout");
+    return true;
+  }
+  /** Eén PR verder of terug; een open inspector gaat mee naar die PR. */
+  const step = (delta: 1 | -1) => {
+    const key = adjacentKey(delta);
+    if (key == null || keepsUnsentText()) return;
+    if (inspectorOpen) setInspector({ tab: "diff", key });
+    setSelectedKey(key);
+  };
+  const stepRef = useRef(step);
+  stepRef.current = step;
   // De inspector toont altijd de PR die geselecteerd was op het moment van
   // openen; verandert de selectie (pijltjes, klik, tray) terwijl hij al open
   // stond voor een andere key, dan zou hij anders een stale PR blijven
@@ -661,6 +783,28 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
         setSearch("");
         searchInputRef.current?.blur();
       } else if (
+        // In de inspector scrollen de pijltjes de diff; J en K wisselen van PR.
+        inspectorOpen &&
+        (event.key === "j" || event.key === "k") &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.repeat &&
+        !(event.target instanceof HTMLElement && isTypingTarget(event.target))
+      ) {
+        event.preventDefault();
+        stepRef.current(event.key === "j" ? 1 : -1);
+      } else if (
+        modKey(event) &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "z" &&
+        shortcutsEnabled &&
+        undoSnoozeRef.current != null &&
+        !(event.target instanceof HTMLElement && isTypingTarget(event.target))
+      ) {
+        event.preventDefault();
+        undoSnoozeRef.current();
+      } else if (
         event.key === "?" &&
         computeShortcutsEnabled({
           settingsOpen,
@@ -732,6 +876,7 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
           return;
         }
         event.preventDefault();
+        holdPlace(keyOfPr(selectedPr));
         void startRun(selectedPr, agent, settings.review.primaryMode).catch(
           (error: unknown) => {
             showToast(String(error), "fout");
@@ -754,8 +899,8 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
       } else if (
         !event.metaKey &&
         !event.ctrlKey &&
-        // Ingedrukt houden zou na elke snooze de volgende bovenste PR pakken:
-        // de selectie springt naar filteredPrs[0] als Later ingeklapt is.
+        // Ingedrukt houden zou na elke snooze de volgende PR pakken: de
+        // selectie schuift door zodra de rij verdwijnt.
         !event.repeat &&
         event.key.toLowerCase() === "l" &&
         shortcutsEnabled &&
@@ -771,12 +916,7 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
           selectedKeys.size > 1
             ? filteredPrs.filter((pr) => selectedKeys.has(keyOfPr(pr)))
             : [selectedPr];
-        if (selectedPrs.every((pr) => snoozeUntilOf(pr) != null)) {
-          handleUnsnooze(selectedPrs);
-        } else {
-          // Verse klok: de minuten-tick `now` kan net voor middernacht staan.
-          handleSnooze(selectedPrs, tomorrowAt9(new Date()));
-        }
+        toggleLater(selectedPrs);
       }
     }
     window.addEventListener("keydown", handleWindowKeyDown);
@@ -801,9 +941,8 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
     showToast,
     setSortMode,
     filteredPrs,
-    snoozeUntilOf,
-    handleSnooze,
-    handleUnsnooze,
+    toggleLater,
+    holdPlace,
   ]);
 
   // Ververst op het ingestelde interval (0 = handmatig: nooit automatisch).
@@ -903,7 +1042,10 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
         "ok",
       );
     } else if (started > 0) {
-      showToast(`${started} reviews gestart`, "ok");
+      showToast(
+        started === 1 ? "1 review gestart" : `${started} reviews gestart`,
+        "ok",
+      );
     } else if (skipped > 0) {
       showToast(`${skipped} overgeslagen (geen map of al bezig)`, "fout");
     }
@@ -943,6 +1085,9 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
     }
 
     await mergePr(pr, method);
+    setReviewed((current) =>
+      current != null && keyOfPr(current) === keyOfPr(pr) ? null : current,
+    );
     showToast(
       `${pr.repoId.split("/")[1]} #${pr.number} gemerged (${MERGE_METHOD_LABEL[method]})`,
       "ok",
@@ -963,15 +1108,14 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
     // dan valt de selectie anders terug op de eerste zichtbare PR (mogelijk
     // buiten deze stapel) en verdwijnt de rebase-status uit beeld. Verhuis
     // de selectie naar de eerste stap, zodat de stapel-sectie in beeld blijft.
-    if (
-      steps.length > 0 &&
-      selectedPr != null &&
-      selectedPr.repoId === pr.repoId &&
-      selectedPr.number === pr.number
-    ) {
-      const firstStep = steps[0];
-      if (firstStep != null)
-        selectAndReveal(`${pr.repoId}#${firstStep.prNumber}`);
+    // Koos de gebruiker tijdens de merge zelf een andere PR, dan blijft die
+    // staan: lees dus de selectie van nu en niet die van deze render.
+    const firstStep = steps[0];
+    const { selected, auto } = selectionRef.current;
+    if (firstStep != null && (selected === keyOfPr(pr) || selected === auto)) {
+      const stepKey = `${pr.repoId}#${firstStep.prNumber}`;
+      selectAndReveal(stepKey);
+      setAutoSelectedKey(stepKey);
     }
 
     // Lessen pas na de merge, en alleen als er iets te leren valt. `pr` is hier
@@ -1060,8 +1204,43 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
     event: ReviewEvent,
     body: string,
   ) {
+    const key = keyOfPr(pr);
+    holdPlace(key);
     await submitReview(pr, event, body);
-    showToast(REVIEW_TOAST[event](pr.number), "ok");
+    keepReviewed(
+      event === "COMMENT"
+        ? pr
+        : applyReviewOutcome(
+            pr,
+            event === "APPROVE" ? "approved" : "changesRequested",
+            meLogin,
+          ),
+    );
+    showToast(REVIEW_TOAST[event](pr.number), "ok", {
+      label: "Volgende PR",
+      onSelect: () => {
+        if (selectionRef.current.selected === key) stepRef.current(1);
+      },
+    });
+  }
+
+  /** Alleen als hij nog geselecteerd is: anders is de gebruiker al verder. */
+  function keepReviewed(pr: PullRequest) {
+    if (selectionRef.current.selected !== keyOfPr(pr)) return;
+    // GitHub trekt het reviewverzoek na elke review in, ook na een reactie.
+    setReviewed({ ...pr, reviewRequestedFromMe: false });
+  }
+
+  function handleStartRun(
+    pr: PullRequest,
+    agent: ReviewAgent,
+    mode: AgentMode,
+    forceRound?: boolean,
+  ) {
+    holdPlace(keyOfPr(pr));
+    void startRun(pr, agent, mode, forceRound).catch((error: unknown) => {
+      showToast(String(error), "fout");
+    });
   }
 
   function handleCancelRun(runId: string) {
@@ -1069,6 +1248,25 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
       showToast(String(error), "fout");
     });
   }
+
+  const hasActiveFilter = search.trim() !== "" || personFilter.login != null;
+  const hitsElsewhere =
+    search.trim() === ""
+      ? 0
+      : prs.filter((pr) => matchesSearch(pr, search)).length;
+  const emptyAction = !hasActiveFilter
+    ? undefined
+    : {
+        label:
+          hitsElsewhere > 0
+            ? `Toon ${hitsElsewhere} ${hitsElsewhere === 1 ? "treffer" : "treffers"} buiten dit filter`
+            : "Filters wissen",
+        onSelect: () => {
+          setPersonFilter({ ...personFilter, login: null });
+          if (hitsElsewhere > 0) setSelectedRepoId("all");
+          else setSearch("");
+        },
+      };
 
   const inspectorFixer =
     selectedPr != null
@@ -1150,6 +1348,7 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
           clis={clis}
           priorities={priorities}
           onCyclePriority={cyclePriority}
+          onOpenHelp={() => setHelpOpen(true)}
         />
         <ResizeHandle
           label="Breedte van de zijbalk"
@@ -1276,9 +1475,8 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
                 }}
                 showRepoMeta={selectedRepoId === "all"}
                 runningPrKeys={runningPrKeys}
-                hasActiveFilter={
-                  search.trim() !== "" || personFilter.login != null
-                }
+                hasActiveFilter={hasActiveFilter}
+                emptyAction={emptyAction}
                 snoozeUntilOf={snoozeUntilOf}
                 laterCollapsed={laterCollapsed}
                 onToggleLater={() =>
@@ -1312,13 +1510,7 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
               clis={clis}
               repoPath={selectedPr ? repoPaths[selectedPr.repoId] : undefined}
               run={selectedPr ? runForPr(prKeyOf(selectedPr)) : undefined}
-              onStartRun={(pr, agent, mode, forceRound) => {
-                void startRun(pr, agent, mode, forceRound).catch(
-                  (error: unknown) => {
-                    showToast(String(error), "fout");
-                  },
-                );
-              }}
+              onStartRun={handleStartRun}
               onCancelRun={handleCancelRun}
               onRepoLinked={refreshRepoPaths}
               settings={settings}
@@ -1327,6 +1519,10 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
               allPrs={filteredPrs}
               runningPrKeys={runningPrKeys}
               shortcutsEnabled={shortcutsEnabled}
+              settling={
+                autoSelectedKey != null && autoSelectedKey === selectedKey
+              }
+              onToggleLater={(pr) => toggleLater([pr])}
               onOpenSettings={() => setSettingsOpen(true)}
               onBulkStart={(bulkPrs) =>
                 startBulkRuns(bulkPrs, settings.review.primaryMode)
@@ -1356,7 +1552,7 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
         onRepoLinked={refreshRepoPaths}
         onCheckUpdate={checkForUpdates}
       />
-      <Toast toasts={toasts} />
+      <Toast toasts={toasts} onDismiss={dismissToast} />
       <UpdateBanner
         state={update.state}
         onDismiss={update.dismiss}
@@ -1383,22 +1579,18 @@ export function Cockpit({ login, onAuthError, onLogout }: CockpitProps) {
             }
           }}
           onSubmitThread={async (thread, commitOid) => {
+            holdPlace(keyOfPr(selectedPr));
             await submitThread(selectedPr, thread, commitOid);
+            keepReviewed(selectedPr);
             showToast(`Opmerking geplaatst op #${selectedPr.number}`, "ok");
           }}
           onFixComments={
             inspectorFixer == null || runningPrKeys.has(keyOfPr(selectedPr))
               ? undefined
-              : () => {
-                  void startRun(
-                    selectedPr,
-                    inspectorFixer,
-                    "fixComments",
-                  ).catch((error: unknown) => {
-                    showToast(String(error), "fout");
-                  });
-                }
+              : () => handleStartRun(selectedPr, inspectorFixer, "fixComments")
           }
+          onPrevious={adjacentKey(-1) == null ? undefined : () => step(-1)}
+          onNext={adjacentKey(1) == null ? undefined : () => step(1)}
         />
       )}
       {contextMenu != null && (

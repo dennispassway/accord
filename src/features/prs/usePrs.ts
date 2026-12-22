@@ -75,6 +75,18 @@ export function applyReviewOutcome(
   };
 }
 
+/** Voegt de PR toe die de gebruiker net beoordeelde als GitHub hem niet meer
+ * teruggeeft: na elke review valt hij uit `review-requested:@me`. Zonder dit
+ * verdwijnt hij onder je handen en raakt een M na de A zijn buurman. */
+export function withReviewed(
+  prs: PullRequest[],
+  reviewed: PullRequest | null,
+): PullRequest[] {
+  if (reviewed == null) return prs;
+  const key = keyOfPr(reviewed);
+  return prs.some((pr) => keyOfPr(pr) === key) ? prs : [...prs, reviewed];
+}
+
 const reviewsInFlight = new Set<string>();
 
 /** Eén review tegelijk per PR, voor alle routes (afrondpaneel, detailpaneel,
@@ -441,20 +453,30 @@ export function usePrs(
         // ponytail: vaste vertraging i.p.v. een echte fetch, alleen om de
         // busy-state van ReviewActions zichtbaar te maken in ?mock=app.
         await new Promise((resolve) => setTimeout(resolve, 400));
-        if (event === "COMMENT") return;
-        const nextState = event === "APPROVE" ? "approved" : "changesRequested";
-        setState((prev) =>
-          prev.status === "ready"
-            ? {
-                ...prev,
-                prs: prev.prs.map((p) =>
-                  p.id === pr.id
-                    ? applyReviewOutcome(p, nextState, MOCK_ME)
-                    : p,
-                ),
-              }
-            : prev,
-        );
+        const outcome = (p: PullRequest) =>
+          event === "COMMENT"
+            ? { ...p, reviewRequestedFromMe: false }
+            : applyReviewOutcome(
+                p,
+                event === "APPROVE" ? "approved" : "changesRequested",
+                MOCK_ME,
+              );
+        // Zoals de refetch bij GitHub: na je review vervalt het verzoek, en dan
+        // blijft alleen een PR staan die van jou of aan jou toegewezen is.
+        setTimeout(() => {
+          setState((prev) =>
+            prev.status === "ready"
+              ? {
+                  ...prev,
+                  prs: prev.prs
+                    .map((p) => (p.id === pr.id ? outcome(p) : p))
+                    .filter(
+                      (p) => p.id !== pr.id || p.authoredByMe || p.assignedToMe,
+                    ),
+                }
+              : prev,
+          );
+        }, 300);
         return;
       }
       const token = await getToken();

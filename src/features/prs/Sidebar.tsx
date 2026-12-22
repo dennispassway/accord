@@ -22,6 +22,7 @@ interface SidebarProps {
   clis?: { claude: boolean; codex: boolean };
   priorities: ProjectPriorities;
   onCyclePriority: (repoId: RepoId) => void;
+  onOpenHelp: () => void;
 }
 
 /** owner/name -> name (de owner blijft alleen zichtbaar in de tooltip). */
@@ -39,6 +40,7 @@ export function Sidebar({
   clis,
   priorities,
   onCyclePriority,
+  onOpenHelp,
 }: SidebarProps) {
   /** Binnen een sectie blijft de volgorde van groupByRepo. */
   const sections = PRIORITY_LEVELS.map((level) => ({
@@ -148,6 +150,15 @@ export function Sidebar({
         <div className="sidebar-login">
           <GithubIcon />
           <span title={login}>{login}</span>
+          <button
+            type="button"
+            className="sidebar-help mono"
+            title="Sneltoetsen (?)"
+            aria-label="Sneltoetsen"
+            onClick={onOpenHelp}
+          >
+            ?
+          </button>
         </div>
         <div className="sidebar-clis mono">
           <span
