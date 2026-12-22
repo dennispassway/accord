@@ -65,6 +65,10 @@ your menu bar and keeps the count in front of you.
   fixed order instead of letting rows run over the edge.
 - **Menu bar counter** with the number of PRs awaiting your review. Closing the
   window keeps the app running in the menu bar.
+- **Triage without losing your place.** Snooze or merge a PR and the selection
+  moves on to the next one; approve it and the next step continues where you were
+  in the list. Snoozing can be undone, and `J` / `K` walk through the PRs without
+  closing the diff.
 - **Keyboard first**, with an in-app shortcut sheet, a light, dark or system
   theme applied before the first paint, and it updates itself from the latest
   GitHub release.
