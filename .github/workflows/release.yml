@@ -85,11 +85,11 @@ jobs:
           fi
           printf '{"version":"%s"}\n' "$release_version" > src-tauri/tauri.release.conf.json
 
-      # tauri-action vindt een draft alleen met releaseDraft: true (een draft
-      # is niet op te vragen via zijn tag), maar maakt met die vlag naast een al
-      # gepubliceerde release een tweede aan. Lees daarom eerst de echte stand:
-      # draft van release-please, gepubliceerd bij een herstel-run, of nog geen
-      # release bij een handgezette tag (dan wordt het een draft).
+      # Bestaat de release al (draft van release-please, of gepubliceerd bij een
+      # herstel-run), geef tauri-action dan zijn id. Zonder id zoekt hij zelf op
+      # tag en overschrijft hij vanaf v1 titel en tekst van een gepubliceerde
+      # release, dus een herstel-run zonder release_body wist de release notes.
+      # Geen id (handgezette tag zonder release): dan maakt hij een draft aan.
       - name: Releasestatus
         id: release_state
         if: env.TAG != ''
@@ -97,10 +97,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || echo true)"
-          echo "draft=$draft" >> "$GITHUB_OUTPUT"
+          id="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId 2>/dev/null || true)"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # beforeBuildCommand draait vite build in deze step: zonder deze var
@@ -112,10 +112,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          releaseId: ${{ steps.release_state.outputs.id }}
           tagName: ${{ env.TAG }}
           releaseName: ${{ env.TAG != '' && format('Accord {0}', env.TAG) || '' }}
           releaseBody: ${{ inputs.release_body || '' }}
-          releaseDraft: ${{ steps.release_state.outputs.draft == 'true' }}
+          releaseDraft: true
           args: ${{ env.TAG != '' && '--config src-tauri/tauri.release.conf.json' || '' }}
 
       # De updater-artifacts (.sig, .app.tar.gz) horen hier ook bij: alleen zo
