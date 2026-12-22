@@ -20,12 +20,7 @@
  * een webview-fout af te leiden; `dns` en `tls` komen van een transport dat
  * de oorzaak wél kent. */
 export type NetworkErrorKind =
-  | "offline"
-  | "dns"
-  | "connectionLost"
-  | "tls"
-  | "timeout"
-  | "unknown";
+  "offline" | "dns" | "connectionLost" | "tls" | "timeout" | "unknown";
 
 const MESSAGES: Record<NetworkErrorKind, string> = {
   offline: "Geen internetverbinding.",

@@ -1,9 +1,5 @@
 export type LoggedOutReason =
-  | "firstRun"
-  | "manual"
-  | "denied"
-  | "sessionExpired"
-  | "cancelled";
+  "firstRun" | "manual" | "denied" | "sessionExpired" | "cancelled";
 
 export type AuthState =
   | { status: "checking" }

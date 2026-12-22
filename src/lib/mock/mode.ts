@@ -5,12 +5,7 @@
  * `import.meta.env.DEV`.
  */
 export type MockMode =
-  | "off"
-  | "app"
-  | "login-client"
-  | "login-uit"
-  | "login-device"
-  | "update";
+  "off" | "app" | "login-client" | "login-uit" | "login-device" | "update";
 
 const VALID_MODES: readonly MockMode[] = [
   "app",
